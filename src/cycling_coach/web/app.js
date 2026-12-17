@@ -1060,14 +1060,21 @@ async function loadPlans() {
     const total = workoutTotal(p);
     const chart = workoutViz(p, "chart");
     const rest = !((p.details ? JSON.parse(p.details) : {}).planned_tss > 0) && !total;
-    const done = showDone && p.done, missed = showDone && !p.done && p.date < today && !rest;
-    const mark = done ? `<div class="plan-done"><span class="tick" aria-hidden="true">✓</span>Zrobione${p.done.name ? ` · ${esc(p.done.name)}` : ""}</div>`
-      : missed ? `<div class="plan-missed">Bez jazdy</div>` : "";
-    return `<details class="plan-day ${p.date === today ? "today" : ""} ${done ? "done" : ""} ${missed ? "missed" : ""}">
+    // Past days get a compact row with a verdict after the title: green ✓ done, orange ! only partly done, red ✕ missed or far too short.
+    const planned = (p.details ? JSON.parse(p.details) : {}).planned_tss || 0;
+    let verdict = null;
+    if (showDone && p.done) {
+      const r = Math.max(total ? (p.done.min || 0) * 60 / total : 0, planned && p.done.tss ? p.done.tss / planned : 0);
+      verdict = r >= 0.75 || (!total && !planned) ? "ok" : r >= 0.4 ? "part" : "bad";
+    } else if (showDone && p.date < today && !rest) verdict = "missed";
+    const V = { ok: ["✓", "Zrobione"], part: ["!", "Zrobione częściowo"], bad: ["✕", "Zrobione dużo krócej niż w planie"], missed: ["✕", "Nie zrobione"] };
+    const icon = verdict ? `<span class="verdict v-${verdict}" role="img" aria-label="${V[verdict][1]}">${V[verdict][0]}</span>` : "";
+    const compact = !!verdict;
+    return `<details class="plan-day ${p.date === today ? "today" : ""} ${compact ? "compact" : ""} ${verdict === "missed" ? "missed" : ""}">
       <summary>
-        <div class="plan-date">${done ? `<span class="plan-tick" aria-label="Zrobione">✓</span>` : ""}<div class="d">${d.getDate()}</div><div class="w">${esc(d.toLocaleDateString("pl-PL", { weekday: "short" }))}</div></div>
-        <div class="plan-body"><div class="title">${esc(p.title)}</div>
-          ${mark}${total ? `<div class="plan-meta">${dur(total)}</div>` : ""}${done ? "" : planBadges(p) + chart}</div>
+        <div class="plan-date"><div class="d">${d.getDate()}</div><div class="w">${esc(d.toLocaleDateString("pl-PL", { weekday: "short" }))}</div></div>
+        <div class="plan-body"><div class="title">${esc(p.title)}${icon}</div>
+          ${compact ? "" : `${total ? `<div class="plan-meta">${dur(total)}</div>` : ""}${planBadges(p)}${chart}`}</div>
         <span class="chev" aria-hidden="true"></span>
       </summary>
       <div class="plan-detail">${chart ? `<h4>Przebieg treningu</h4>${workoutViz(p, "details")}` : ""}
