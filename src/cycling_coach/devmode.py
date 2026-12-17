@@ -52,6 +52,7 @@ def lock() -> None:
 # New work goes here first. "Releasing" a feature = adding its key to RELEASED, which turns it on for everyone.
 FEATURES: dict[str, tuple[str, str]] = {
     "dark_mode": ("Tryb ciemny", "Ustawienia → Wygląd: jasny, ciemny albo jak w systemie telefonu."),
+    "plan_conditions": ("Warunki w planie", "Plan → szczegóły treningu: zdania „Jeśli…” w osobnych polach; spełnione zwijają się do ✓."),
 }
 RELEASED: set[str] = set()
 

@@ -440,7 +440,7 @@ details.plan-day > summary { color: var(--ink); font-weight: inherit; font-size:
 .gtext .pill { white-space: nowrap; }
 .plan-meta { font-size: 14px; color: var(--muted); margin-top: 2px; }
 .chev { width: 10px; height: 10px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); margin-top: 8px; transition: transform .15s; }
-details.plan-day[open] .chev { transform: rotate(225deg); margin-top: 14px; }
+details.plan-day[open] > summary > .chev { transform: rotate(225deg); margin-top: 14px; }
 .plan-detail { margin: 0 0 16px 66px; }
 .plan-detail h4 { font-family: var(--display); font-size: 16px; margin: 4px 0 6px; }
 .plan-detail h4 ~ h4 { margin-top: 18px; }
@@ -629,3 +629,25 @@ button.status-tile .k, button.status-tile .s { color: rgba(255, 255, 255, .86); 
 #sub-theme .choice-list + .muted { margin-top: 12px; }
 .theme-choice[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
 .theme-choice[aria-checked="true"] b::after { content: " ✓"; color: var(--accent); }
+
+/* Plan: "Jeśli…" conditions as marked boxes; ticked off ones shrink to a quiet ✓ line */
+.conds { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 12px 0 4px; }
+details.cond { background: var(--amber-soft); border-left: 3px solid var(--amber); border-radius: var(--r-sm); padding: 0; transition: background .15s, opacity .15s; }
+details.cond > summary { list-style: none; display: grid; grid-template-columns: 22px minmax(0, 1fr) 14px; gap: 8px; align-items: start; padding: 10px 12px; cursor: pointer; min-height: 0; font-weight: inherit; font-size: 15px; color: var(--ink); }
+details.cond > summary::-webkit-details-marker { display: none; }
+.cond-mark { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: var(--amber); color: var(--surface); }
+.cond-text { min-width: 0; }
+.cond-text b { font-weight: 650; }
+.cond-teaser { display: block; color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+details.cond[open] .cond-teaser { display: none; }
+details.cond .chev { margin-top: 5px; }
+details.cond[open] .chev { transform: rotate(225deg); margin-top: 10px; }
+.cond-body { padding: 0 12px 10px 42px; font-size: 15px; }
+.cond-body p { margin: 0 0 6px; }
+.cond-toggle { font-weight: 600; font-size: 14px; }
+details.cond.met { background: transparent; border-left-color: var(--line); opacity: .6; }
+details.cond.met > summary { padding: 4px 12px; font-size: 14px; }
+details.cond.met .cond-mark { background: transparent; color: var(--green); width: auto; height: auto; font-size: 15px; }
+details.cond.met .cond-text b { font-weight: 500; color: var(--muted); }
+details.cond.met:not([open]) .cond-teaser { display: none; }
+details.cond.met[open] { opacity: 1; }

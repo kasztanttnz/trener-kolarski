@@ -84,6 +84,66 @@ function md(text) {
   return html;
 }
 
+// --- "Jeśli…" notes in a workout description: a marked box each, folded to a teaser; ticked off ones shrink to a ✓ line
+const COND_RE = /^(jeśli|jeżeli|gdy|gdyby|kiedy|w razie|przy\s|poniżej|powyżej|tylko\s|inaczej|zamiast)/i;
+function splitConditions(text) {
+  // Whole lines that start with a condition, and condition sentences inside later lines (the first line is the goal).
+  const body = [], conds = [];
+  (text || "").split("\n").forEach((raw, n) => {
+    const bullet = raw.match(/^\s*[-•*]\s+/)?.[0] || "", line = raw.slice(bullet.length).trim();
+    if (COND_RE.test(line)) { conds.push(line); return; }
+    if (n === 0) { body.push(raw); return; }
+    const sentences = line.split(/(?<=[^\s.]{4,}[.!?])\s+(?=\p{Lu})/u), keep = [];
+    for (const t of sentences) (COND_RE.test(t) && !/^przy okazji/i.test(t) ? conds : keep).push(t);
+    if (keep.length) body.push(bullet + keep.join(" "));
+  });
+  return { body: body.join("\n"), conds };
+}
+function condParts(c) {
+  // Title = the "if" part; split at the strongest break first, and never after an abbreviation like "ok." or "st."
+  const tries = [/:\s/g, /\s[-–]\s/g, /;\s/g, /(?<=\p{L}{4,}\)?)\.\s/gu, /,\s/g];
+  const balanced = (t) => (t.match(/\(/g) || []).length === (t.match(/\)/g) || []).length;
+  for (const re of tries) {
+    for (const m of c.slice(0, 100).matchAll(re)) {
+      const head = c.slice(0, m.index);
+      if (m.index > 8 && balanced(head)) return [head, c.slice(m.index + m[0].length)];
+    }
+  }
+  return [c, ""];
+}
+const condKey = (date, c) => { let h = 0; for (const ch of c) h = (h * 31 + ch.codePointAt(0)) | 0; return `${date}|${(h >>> 0).toString(36)}`; };
+function condsMet() { try { return JSON.parse(storageGet("conds_met") || "{}"); } catch { return {}; } }
+function condsHTML(date, conds) {
+  if (!conds.length) return "";
+  const met = condsMet();
+  return `<div class="conds">${conds.map((c) => {
+    const k = condKey(date, c), [title, rest] = condParts(c), m = !!met[k];
+    return `<details class="cond${m ? " met" : ""}" data-cond="${esc(k)}"><summary>
+        <span class="cond-mark" aria-hidden="true">${m ? "✓" : "?"}</span>
+        <span class="cond-text"><b>${inline(esc(title))}</b>${rest ? `<span class="cond-teaser">${inline(esc(rest))}</span>` : ""}</span>
+        <span class="chev" aria-hidden="true"></span></summary>
+      <div class="cond-body">${rest ? `<p>${inline(esc(rest))}</p>` : ""}
+        <button class="linkish cond-toggle" type="button">${m ? "Cofnij oznaczenie" : "Oznacz jako spełniony"}</button></div></details>`;
+  }).join("")}</div>`;
+}
+// Description of a planned workout: plain prose, or (with the plan_conditions feature) prose plus the condition boxes.
+function planDescHTML(p) {
+  if (!feature("plan_conditions")) return `<div class="prose">${md(p.description)}</div>`;
+  const { body, conds } = splitConditions(p.description);
+  return `${body.trim() ? `<div class="prose">${md(body)}</div>` : ""}${condsHTML(p.date, conds)}`;
+}
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest(".cond-toggle");
+  if (!btn) return;
+  const box = btn.closest(".cond"), met = condsMet(), k = box.dataset.cond, on = !met[k];
+  if (on) met[k] = 1; else delete met[k];
+  storageSet("conds_met", JSON.stringify(met));
+  box.classList.toggle("met", on);
+  box.querySelector(".cond-mark").textContent = on ? "✓" : "?";
+  btn.textContent = on ? "Cofnij oznaczenie" : "Oznacz jako spełniony";
+  if (on) box.open = false;
+});
+
 // --- dates ---
 const localISO = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 function fmtTime(ts) {
@@ -410,7 +470,7 @@ function openWorkout(t) {
   const pp = { ...t.plan, ftp: t.ftp }, total = workoutTotal(pp);
   $("#workout-body").innerHTML = `<p class="muted small">Trening na dziś</p><h2 id="workout-title" class="sheet-title">${esc(t.plan.title)}</h2>
     ${total ? `<div class="plan-meta">${dur(total)}</div>` : ""}${planBadges(t.plan)}
-    ${workoutViz(pp, "all")}<h3>Opis trenera</h3><div class="prose">${md(t.plan.description)}</div>`;
+    ${workoutViz(pp, "all")}<h3>Opis trenera</h3>${planDescHTML({ ...t.plan, date: t.plan.date || localISO() })}`;
   $("#workout-sheet").showModal();
 }
 document.addEventListener("click", (e) => { if (e.target.id === "workout-sheet") e.target.close(); });
@@ -944,7 +1004,7 @@ async function loadPlans() {
         <span class="chev" aria-hidden="true"></span>
       </summary>
       <div class="plan-detail">${chart ? `<h4>Przebieg treningu</h4>${workoutViz(p, "details")}` : ""}
-        <h4>Opis trenera</h4><div class="prose">${md(p.description)}</div></div>
+        <h4>Opis trenera</h4>${planDescHTML(p)}</div>
     </details>`;
   }).join("");
 }
