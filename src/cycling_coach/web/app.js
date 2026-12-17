@@ -1665,6 +1665,7 @@ function showTab(name) {
   document.querySelectorAll(".tab").forEach((t) => (t.hidden = t.id !== `tab-${name}`));
   const composing = name === "chat" || name === "notes";
   $("#composer").hidden = !composing;
+  $("#mic-btn").hidden = !feature("voice_input");
   $("#quick").hidden = name !== "chat";
   $("#typing").hidden = !busy || !composing;
   $("#input").placeholder = name === "notes"
@@ -1863,6 +1864,54 @@ $("#send-form").addEventListener("submit", async (e) => {
     $("#input").value = text; pending.push(...images); renderAttachments();
   } finally { btn.disabled = false; }
 });
+// --- Mic: record a voice message, the Mac turns it into text in the input (voice_input feature) ---
+let rec = null;
+async function startRec() {
+  const btn = $("#mic-btn");
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch { showToastOrAlert("Brak dostępu do mikrofonu. Zezwól na mikrofon w ustawieniach telefonu."); return; }
+  const type = ["audio/mp4", "audio/aac", "audio/webm"].find((t) => window.MediaRecorder?.isTypeSupported?.(t)) || "";
+  const mr = new MediaRecorder(stream, type ? { mimeType: type } : undefined), chunks = [];
+  mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  const t0 = Date.now();
+  const tick = setInterval(() => {
+    const s = Math.floor((Date.now() - t0) / 1000);
+    btn.querySelector(".mic-time").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    if (s >= 180) stopRec();
+  }, 250);
+  mr.onstop = async () => {
+    clearInterval(tick);
+    stream.getTracks().forEach((t) => t.stop());
+    btn.classList.remove("recording"); btn.classList.add("busy"); btn.disabled = true;
+    btn.querySelector(".mic-time").textContent = "";
+    btn.setAttribute("aria-label", "Rozpoznaję mowę…");
+    try {
+      const blob = new Blob(chunks, { type: mr.mimeType || type });
+      const audio = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); });
+      const { text } = await api("/api/transcribe", { method: "POST", body: JSON.stringify({ audio }) });
+      if (text) {
+        const input = $("#input");
+        input.value = (input.value.trim() ? input.value.trimEnd() + " " : "") + text;
+        input.dispatchEvent(new Event("input")); input.focus();
+      } else showToastOrAlert("Nic nie usłyszałem. Spróbuj jeszcze raz, bliżej telefonu.");
+    } catch (e) { showToastOrAlert(e.message); }
+    finally { btn.classList.remove("busy"); btn.disabled = false; btn.setAttribute("aria-label", "Nagraj wiadomość głosową"); rec = null; }
+  };
+  mr.start();
+  rec = mr;
+  btn.classList.add("recording");
+  btn.setAttribute("aria-label", "Zatrzymaj nagrywanie");
+}
+function stopRec() { if (rec?.state === "recording") rec.stop(); }
+function showToastOrAlert(msg) {
+  const el = $("#mic-msg");
+  if (!el) return alert(msg);
+  el.textContent = msg; el.hidden = false;
+  clearTimeout(showToastOrAlert.t); showToastOrAlert.t = setTimeout(() => (el.hidden = true), 5000);
+}
+$("#mic-btn").addEventListener("click", () => (rec ? stopRec() : startRec()));
+
 $("#input").addEventListener("input", (e) => { e.target.style.height = ""; e.target.style.height = Math.min(e.target.scrollHeight, 200) + "px"; });
 $("#input").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && currentTab === "chat" && window.matchMedia("(pointer: fine)").matches) { e.preventDefault(); $("#send-form").requestSubmit(); }

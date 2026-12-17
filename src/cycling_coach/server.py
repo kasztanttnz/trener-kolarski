@@ -22,7 +22,7 @@ from pydantic import BaseModel
 
 from garminconnect import GarminConnectAuthenticationError, GarminConnectTooManyRequestsError
 
-from . import auth, badges, checkin, claude_code, coach, db, devmode, garmin, jobs, push, rides, strava, sync, trainingpeaks, updates
+from . import auth, badges, checkin, claude_code, coach, db, devmode, garmin, jobs, push, rides, strava, sync, trainingpeaks, updates, voice
 from .config import settings
 
 log = logging.getLogger(__name__)
@@ -245,6 +245,30 @@ def post_message(body: ChatIn) -> dict[str, Any]:
     _background("Trener odpowiedział na notatkę" if kind == "note" else "Trener odpowiedział", coach.run, kind,
                 tab="notes" if kind == "note" else "chat")
     return {"id": msg_id}
+
+
+class VoiceIn(BaseModel):
+    audio: str  # data URL from the phone's recorder (audio/mp4 on iPhone)
+
+
+@app.post("/api/transcribe", dependencies=[Depends(require_token)])
+def transcribe(body: VoiceIn) -> dict[str, str]:
+    """Mic button in the chat: turn a short recording into text (Whisper on this Mac)."""
+    if not devmode.flags().get("voice_input"):
+        raise HTTPException(404, "not found")
+    try:
+        raw = base64.b64decode(body.audio.partition(",")[2], validate=True)
+    except Exception:
+        raise HTTPException(400, "Nieprawidłowe nagranie.")
+    if len(raw) > 15 * 1024 * 1024:
+        raise HTTPException(413, "Nagranie jest za długie.")
+    try:
+        return {"text": voice.transcribe(raw)}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except Exception as exc:
+        log.exception("transcription failed")
+        raise HTTPException(500, f"Nie udało się rozpoznać mowy: {exc}")
 
 
 @app.post("/api/actions/{action}", dependencies=[Depends(require_token)])

@@ -699,3 +699,13 @@ button.vo2-tile .chev-r { position: absolute; right: 14px; top: 50%; margin-top:
 .vo2-ax { fill: var(--muted); font-size: 11px; }
 .vo2-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .vo2-dot { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+
+/* Mic button in the composer (voice_input feature) */
+#mic-btn { position: relative; }
+#mic-btn.recording { background: var(--red); color: #fff; width: auto; padding: 0 12px; grid-auto-flow: column; gap: 6px; border-radius: 21px; }
+#mic-btn.recording .ico { animation: mic-pulse 1.2s ease-in-out infinite; }
+#mic-btn .mic-time { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#mic-btn.busy .ico { animation: spin 1s linear infinite; opacity: .6; }
+@keyframes mic-pulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { #mic-btn .ico { animation: none !important; } }
+.mic-msg { margin: 0 6px 6px; font-size: 14px; color: var(--muted); }
