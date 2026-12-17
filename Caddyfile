@@ -1,0 +1,4 @@
+{$COACH_DOMAIN} {
+	encode gzip
+	reverse_proxy coach:8787
+}

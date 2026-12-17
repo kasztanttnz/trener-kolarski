@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "skills": {
+    "cycling-training": {
+      "source": "disco-trooper/skills",
+      "commit": "08fdae8812c18f74f80b35828240a26cab1c8860",
+      "sourceType": "github",
+      "skillPath": "cycling-training/SKILL.md",
+      "computedHash": "fd2d104cdb6beeeb0c4edc11abccfb5ece80608e431b93db733f30f37f4dfea6"
+    }
+  }
+}

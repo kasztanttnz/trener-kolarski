@@ -1,0 +1,30 @@
+# Cloud / server setup: the coach + Caddy (automatic free HTTPS certificate from Let's Encrypt).
+# Needs: a server with Docker, a domain (or subdomain) pointing at it, ports 80 and 443 open.
+# In .env set COACH_DOMAIN=trener.example.com and CLAUDE_CODE_OAUTH_TOKEN=... (from `claude setup-token`).
+services:
+  coach:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      COACH_DATA_DIR: /data
+    volumes:
+      - ./data:/data          # database, Garmin login, photos - survives updates and rebuilds
+    expose:
+      - "8787"
+
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - coach
+
+volumes:
+  caddy_data:

@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Trener kolarski – instalacja od A do Z</title>
+<style>
+@font-face { font-family: "Bricolage"; font-weight: 400 800; src: url(../src/cycling_coach/web/fonts/BricolageGrotesque-latin-ext.woff2) format("woff2"); unicode-range: U+0100-02BA, U+1E00-1EFF; }
+@font-face { font-family: "Bricolage"; font-weight: 400 800; src: url(../src/cycling_coach/web/fonts/BricolageGrotesque-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2000-206F, U+2190-21FF, U+2212, U+20AC; }
+@font-face { font-family: "Instrument"; font-weight: 400 700; src: url(../src/cycling_coach/web/fonts/InstrumentSans-latin-ext.woff2) format("woff2"); unicode-range: U+0100-02BA, U+1E00-1EFF; }
+@font-face { font-family: "Instrument"; font-weight: 400 700; src: url(../src/cycling_coach/web/fonts/InstrumentSans-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2000-206F, U+2190-21FF, U+2212, U+20AC; }
+
+:root { --ink: #15212C; --muted: #5E6C79; --line: #E2E7EC; --paper: #F5F7F9; --accent: #2E55E6; --accent-soft: #E8EDFD; --amber-soft: #FFF4D6; --green-soft: #E3F4EC; --win: #0067C0; }
+@page { size: A4; margin: 16mm 17mm 18mm; }
+* { box-sizing: border-box; }
+html, body { background: #fff; }
+body { margin: 0; color: var(--ink); font: 10.5pt/1.5 "Instrument", -apple-system, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+h1, h2, h3 { font-family: "Bricolage", sans-serif; letter-spacing: -.01em; }
+p { margin: 0 0 7pt; }
+a { color: var(--accent); text-decoration: none; font-weight: 600; }
+code, .cmd { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 9pt; }
+code { background: var(--paper); border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; }
+.cmd { display: block; background: var(--ink); color: #F5F7F9; border-radius: 7px; padding: 7pt 10pt; margin: 4pt 0 7pt; white-space: pre-wrap; word-break: break-all; line-height: 1.5; }
+.cmd .c { color: #9FB0C0; }
+b, strong { font-weight: 650; }
+
+.cover { height: 255mm; display: flex; flex-direction: column; justify-content: space-between; page-break-after: always; }
+.cover img { width: 64px; height: 64px; border-radius: 15px; }
+.cover h1 { font-size: 40pt; line-height: 1.02; margin: 18pt 0 10pt; font-weight: 750; }
+.cover .lead { font-size: 13pt; color: var(--muted); max-width: 140mm; }
+.map { border-top: 2px solid var(--ink); padding-top: 10pt; display: grid; grid-template-columns: 1fr 1fr; column-gap: 12mm; row-gap: 5pt; }
+.map div { display: grid; grid-template-columns: 22pt 1fr; font-size: 10.5pt; padding: 3pt 0; border-bottom: 1px solid var(--line); }
+.map span { font-family: "Bricolage"; font-weight: 700; color: var(--accent); }
+.need { background: var(--paper); border-radius: 10px; padding: 11pt 13pt; }
+.need h2 { font-size: 13pt; margin: 0 0 6pt; }
+.need ul { margin: 0; padding-left: 15pt; }
+.need li { margin: 2pt 0; }
+.legend { display: flex; gap: 14pt; font-size: 10pt; color: var(--muted); margin-top: 8pt; }
+
+.part + .part { margin-top: 16pt; }
+.part-head { display: flex; align-items: baseline; gap: 9pt; border-bottom: 2px solid var(--ink); padding-bottom: 4pt; margin-bottom: 9pt; break-after: avoid; }
+.part-head .n { font-family: "Bricolage"; font-weight: 750; font-size: 22pt; color: var(--accent); line-height: 1; }
+.part-head h2 { font-size: 17pt; margin: 0; line-height: 1.15; }
+.part-head .where { margin-left: auto; font-size: 9pt; color: var(--muted); white-space: nowrap; }
+ol.steps { list-style: none; counter-reset: s; margin: 0; padding: 0; }
+ol.steps > li { counter-increment: s; position: relative; padding-left: 24pt; margin: 0 0 7pt; break-inside: avoid; }
+ol.steps > li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 16pt; height: 16pt; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font: 700 8.8pt/16pt "Instrument"; text-align: center; }
+
+/* macOS / Windows variants */
+.os { border-left: 3px solid var(--ink); padding: 1pt 0 1pt 9pt; margin: 4pt 0 7pt; break-inside: avoid; }
+.os.win { border-left-color: var(--win); }
+.tag { display: inline-block; font: 700 8pt/1 "Instrument"; padding: 3pt 6pt; border-radius: 999px; margin: 0 0 4pt; color: #fff; background: var(--ink); }
+.win .tag, .tag.win { background: var(--win); }
+.os .cmd { margin-bottom: 3pt; }
+.os p { margin-bottom: 4pt; }
+
+.note, .warn, .ok { border-radius: 8px; padding: 7pt 10pt; margin: 6pt 0 9pt; font-size: 9.8pt; break-inside: avoid; }
+.note { background: var(--accent-soft); } .warn { background: var(--amber-soft); } .ok { background: var(--green-soft); }
+.note b:first-child, .warn b:first-child, .ok b:first-child { display: block; margin-bottom: 1pt; }
+.ui { font-weight: 650; }
+.ui::before { content: "„"; } .ui::after { content: "”"; }
+.path { font-weight: 650; }
+h3.sub { font-size: 12pt; margin: 8pt 0 5pt; }
+table { width: 100%; border-collapse: collapse; font-size: 9.6pt; margin: 4pt 0 8pt; }
+tr { break-inside: avoid; }
+td, th { text-align: left; padding: 5pt 6pt; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 650; color: var(--muted); font-size: 9pt; }
+td:first-child { width: 30%; font-weight: 600; }
+.plans { break-inside: avoid; } .plans td:first-child { width: 24%; }
+.foot { margin-top: 14pt; color: var(--muted); font-size: 9pt; border-top: 1px solid var(--line); padding-top: 6pt; }
+</style>
+</head>
+<body>
+<section class="cover">
+  <div>
+    <img src="../src/cycling_coach/web/icon-192.png" alt="">
+    <h1>Trener kolarski<br>instalacja od A do Z</h1>
+    <p class="lead">Osobisty trener na Twoim komputerze i iPhonie: czyta Garmin i Stravę, co rano ocenia gotowość, układa plan
+      i analizuje każdą jazdę. Instalator zrobi za Ciebie wszystko, co techniczne – Ty klikasz i logujesz się.
+      Całość zajmie około 20–30 minut.</p>
+    <div class="legend"><span><span class="tag">macOS</span> kroki dla Maca</span><span><span class="tag win">Windows</span> kroki dla Windows 10/11</span><span>Bez oznaczenia – tak samo na obu.</span></div>
+  </div>
+
+  <div class="need">
+    <h2>Zanim zaczniesz, przygotuj</h2>
+    <ul>
+      <li><b>Komputer z macOS albo Windows 10/11</b>, który może zostać włączony i podłączony do prądu – trener działa, dopóki komputer nie śpi.</li>
+      <li><b>iPhone'a</b> z iOS 16.4 lub nowszym.</li>
+      <li><b>Plan Claude Pro lub Max</b> na Twoim koncie (to samo konto, którego używasz w aplikacji Claude). Darmowy plan nie wystarczy.</li>
+      <li>Konto <b>Garmin Connect</b> i/lub <b>Strava</b>. Opcjonalnie TrainingPeaks.</li>
+      <li>Plik <b>trener-….zip</b> od osoby, która Ci go udostępnia.</li>
+    </ul>
+  </div>
+
+  <div class="map">
+    <div><span>1</span>Pobierz i rozpakuj</div>
+    <div><span>5</span>Konto Claude</div>
+    <div><span>2</span>Uruchom instalator</div>
+    <div><span>6</span>Garmin, Strava, TrainingPeaks</div>
+    <div><span>3</span>Komputer nie może zasypiać</div>
+    <div><span>7</span>iPhone: ikona i powiadomienia</div>
+    <div><span>4</span>Hasło i ankieta</div>
+    <div><span>8</span>Aktualizacje i gdy coś nie działa</div>
+  </div>
+</section>
+
+<section class="part">
+  <div class="part-head"><span class="n">1</span><h2>Pobierz i rozpakuj</h2><span class="where">komputer</span></div>
+  <ol class="steps">
+    <li>Zapisz plik <b>trener-….zip</b> na komputerze (np. w Pobranych).</li>
+    <li>Rozpakuj go: <span class="tag">macOS</span> kliknij dwukrotnie; <span class="tag win">Windows</span> prawy przycisk →
+      <span class="ui">Wyodrębnij wszystko</span> → <span class="ui">Wyodrębnij</span>.</li>
+    <li>W rozpakowanym folderze są dwa instalatory: <b>Zainstaluj trenera (Mac)</b> i <b>Zainstaluj trenera (Windows)</b>.
+      Instalator sam przeniesie aplikację do stałego folderu <span class="path">trener</span> w Twoim katalogu użytkownika,
+      więc folder z Pobranych możesz potem usunąć.</li>
+  </ol>
+</section>
+
+<section class="part">
+  <div class="part-head"><span class="n">2</span><h2>Uruchom instalator</h2><span class="where">komputer</span></div>
+  <div class="os"><span class="tag">macOS</span>
+    <p>Kliknij <b>prawym przyciskiem</b> (lub z klawiszem Control) na <b>Zainstaluj trenera (Mac)</b> → <span class="ui">Otwórz</span> →
+      w okienku jeszcze raz <span class="ui">Otwórz</span>. (Zwykłe dwukliknięcie macOS zablokuje, bo plik nie pochodzi z App Store.
+      Jeśli mimo to pojawi się blokada: <span class="path">Ustawienia systemowe → Prywatność i ochrona</span> → na dole
+      <span class="ui">Otwórz mimo to</span>.)</p></div>
+  <div class="os win"><span class="tag">Windows</span>
+    <p>Kliknij dwukrotnie <b>Zainstaluj trenera (Windows)</b>. Jeśli pojawi się „System Windows ochronił ten komputer”:
+      <span class="ui">Więcej informacji</span> → <span class="ui">Uruchom mimo to</span>.</p></div>
+  <p>Otworzy się okno z postępem w 7 krokach. Instalator sam doinstaluje, czego brakuje, i uruchomi trenera w tle.
+    W kilku miejscach poprosi Cię o działanie – wtedy zrób to i naciśnij Enter w jego oknie:</p>
+  <table>
+    <tr><th>Gdy instalator…</th><th>Ty</th></tr>
+    <tr><td>otworzy stronę Tailscale</td><td>Pobierz i zainstaluj Tailscale (Windows: instalator zrobi to sam). Tailscale daje komputerowi
+      bezpieczny adres https, pod którym iPhone dostanie się do trenera. Jest darmowy.</td></tr>
+    <tr><td>poprosi o zalogowanie w Tailscale</td><td>Kliknij ikonę Tailscale (Mac: pasek menu u góry; Windows: przy zegarze, może być pod ^)
+      → <span class="ui">Log in</span> → zaloguj się np. kontem Google, Microsoft lub Apple.</td></tr>
+    <tr><td><span class="tag">macOS</span> pokaże okienko „narzędzia wiersza poleceń”</td><td>Kliknij <span class="ui">Zainstaluj</span> i poczekaj kilka minut. Instalator ruszy dalej sam.</td></tr>
+    <tr><td>otworzy stronę „Enable Funnel”</td><td>Kliknij <span class="ui">Enable</span>. To jednorazowa zgoda na udostępnienie adresu dla telefonu.</td></tr>
+  </table>
+  <p>Na końcu instalator pokaże <b>adres Twojej aplikacji</b> (np. <code>https://laptop-jana.tail1234.ts.net</code>) –
+    <b>zapisz go</b>, przyda się na iPhonie – i otworzy aplikację w przeglądarce.</p>
+  <div class="note"><b>Instalator można uruchomić ponownie.</b> Pomija to, co już jest zrobione, i niczego nie kasuje. Pomaga, gdy coś przestanie działać.</div>
+</section>
+
+<section class="part">
+  <div class="part-head"><span class="n">3</span><h2>Komputer nie może zasypiać</h2><span class="where">komputer</span></div>
+  <p>Trener sam blokuje usypianie bezczynnego komputera, ale <b>zamknięcie klapy laptopa zwykle go usypia</b> – a uśpiony komputer
+    to niedziałający trener. Zostaw klapę otwartą i komputer na zasilaczu. Ekran może gasnąć.</p>
+  <div class="os"><span class="tag">macOS</span><p><span class="path">Ustawienia systemowe → Bateria → Opcje</span> → włącz
+    <span class="ui">Zapobiegaj automatycznemu usypianiu na zasilaczu, gdy ekran jest wyłączony</span>.</p></div>
+  <div class="os win"><span class="tag">Windows</span><p><span class="path">Ustawienia → System → Zasilanie i bateria → Ekran i uśpienie</span> →
+    przy zasilaniu uśpienie: <span class="ui">Nigdy</span>. Klapa: <span class="path">Panel sterowania → Opcje zasilania → Wybierz działanie
+    zamykania pokrywy</span> → przy zasilaniu <span class="ui">Nic nie rób</span>.</p></div>
+</section>
+
+<section class="part">
+  <div class="part-head"><span class="n">4</span><h2>Hasło i ankieta</h2><span class="where">aplikacja w przeglądarce</span></div>
+  <ol class="steps">
+    <li>W aplikacji, którą otworzył instalator: <b>Profil → Hasło i urządzenia</b> → ustaw hasło (min. 8 znaków).
+      Każde urządzenie pamięta logowanie przez rok.</li>
+    <li>Wypełnij krótką ankietę powitalną (imię, FTP, waga, czas na trening, cele). Trener ułoży z niej profil i pierwszy tydzień,
+      gdy tylko podłączysz konto Claude.</li>
+  </ol>
+</section>
+
+<section class="part">
+  <div class="part-head"><span class="n">5</span><h2>Konto Claude – trener na Twoim planie</h2><span class="where">aplikacja</span></div>
+  <table class="plans">
+    <tr><th>Plan Claude</th><th>Czy trener zadziała?</th></tr>
+    <tr><td>Free (darmowy)</td><td><b>Nie.</b> Trener działa przez Claude Code, który wymaga płatnego planu.</td></tr>
+    <tr><td>Pro</td><td><b>Tak.</b> Na typowy dzień wystarcza. Przy bardzo długich rozmowach można dojść do limitu na kilka godzin.</td></tr>
+    <tr><td>Max</td><td><b>Tak</b>, z dużym zapasem.</td></tr>
+  </table>
+  <div class="os"><span class="tag">macOS</span>
+    <p><b>Profil → Konto Claude → <span class="ui">Zaloguj do Claude</span></b> → <span class="ui">Otwórz stronę logowania Claude</span> →
+      zaloguj się <b>swoim</b> kontem → skopiuj pokazany kod → wklej w aplikacji → <span class="ui">Zapisz konto</span>.</p></div>
+  <div class="os win"><span class="tag">Windows</span>
+    <p>Otwórz <b>PowerShell</b> (Start → wpisz „PowerShell”) i wpisz <code>claude setup-token</code>. Zaloguj się w przeglądarce
+      <b>swoim</b> kontem. PowerShell wypisze długi token zaczynający się od <code>sk-ant-oat</code> – skopiuj go.
+      W aplikacji: <b>Profil → Konto Claude → <span class="ui">Zaloguj do Claude</span></b> → wklej token → <span class="ui">Zapisz konto</span>.</p></div>
+  <p>Zobaczysz <span class="ui">Zalogowano jako …</span> z nazwą planu. Trener korzysta tylko z tego konta – nikt inny nie używa Twojego limitu.</p>
+  <div class="note"><b>Ile to zużywa?</b> Typowy dzień (raport poranny, analiza jazdy, kilka wiadomości) to kilkaset tysięcy tokenów,
+    głównie tańszego ponownego czytania. Gdy limit się skończy, trener napisze o tym i odpowie po odnowieniu.</div>
+</section>
+
+<section class="part">
+  <div class="part-head"><span class="n">6</span><h2>Garmin, Strava i TrainingPeaks</h2><span class="where">aplikacja</span></div>
+  <h3 class="sub">Garmin Connect – sen, HRV, gotowość, treningi</h3>
+  <ol class="steps">
+    <li><b>Profil → Garmin Connect</b> → e-mail i hasło Garmin → <span class="ui">Połącz z Garmin</span>.</li>
+    <li>Przy weryfikacji dwuetapowej wpisz kod z e-maila lub aplikacji. Hasło nie jest zapisywane, tylko token dostępu.</li>
+  </ol>
+  <h3 class="sub">Strava – treningi z mocą i tętnem</h3>
+  <ol class="steps">
+    <li><b>Profil → Strava</b>. Aplikacja pokaże krótką instrukcję: na <a href="https://www.strava.com/settings/api">strava.com/settings/api</a>
+      utwórz własną „aplikację API” (nazwa dowolna, kategoria Training) i w polu <span class="ui">Authorization Callback Domain</span>
+      wpisz dokładnie adres, który pokazuje aplikacja.</li>
+    <li>Wklej <b>Client ID</b> i <b>Client Secret</b> → <span class="ui">Zapisz i połącz ze Stravą</span> → zatwierdź dostęp na stronie Stravy.</li>
+  </ol>
+  <div class="note"><b>Masz i Garmina, i Stravę?</b> Połącz oba. Ten sam trening pokazujemy tylko raz – Garmin ma pierwszeństwo.</div>
+  <h3 class="sub">TrainingPeaks – opcjonalnie</h3>
+  <p><b>Profil → TrainingPeaks</b> – instrukcja jest na ekranie (kopiujesz jedno ciasteczko logowania z przeglądarki).
+    Trener czyta Twój kalendarz i biblioteki treningów, niczego tam nie zmienia.</p>
+</section>
+
+<section class="part">
+  <div class="part-head"><span class="n">7</span><h2>iPhone – aplikacja z ikoną i powiadomieniami</h2><span class="where">iPhone</span></div>
+  <ol class="steps">
+    <li>Otwórz <b>Safari</b> (nie Chrome) i wpisz adres, który pokazał instalator, np. <code>https://laptop-jana.tail1234.ts.net</code>.</li>
+    <li>Zaloguj się hasłem z części 4.</li>
+    <li>Stuknij <b>Udostępnij</b> (kwadrat ze strzałką) → <span class="ui">Do ekranu początkowego</span> → <span class="ui">Dodaj</span>.</li>
+    <li>Zamknij Safari i <b>otwieraj trenera z nowej ikony</b>. Wygląda i działa jak aplikacja, a ikona nie wygasa.</li>
+    <li><b>Profil → Powiadomienia → <span class="ui">Włącz powiadomienia</span></b> → <span class="ui">Pozwól</span>. Wybierz, o czym chcesz wiedzieć:
+      raport poranny, nowa propozycja treningu, podsumowanie treningu, podsumowanie snu, odpowiedzi trenera.</li>
+    <li><span class="ui">Wyślij test</span> i zablokuj telefon – powiadomienie powinno przyjść po kilku sekundach.</li>
+  </ol>
+  <div class="ok"><b>Pomarańczowa kropka</b> na ikonie zakładki oznacza coś nowego (np. odpowiedź na czacie albo zmianę w planie).
+    Znika, gdy otworzysz zakładkę. Na iPhonie nie musisz instalować Tailscale.</div>
+</section>
+
+<section class="part">
+  <div class="part-head"><span class="n">8</span><h2>Aktualizacje i gdy coś nie działa</h2><span class="where">na co dzień</span></div>
+  <p><b>Aktualizacje są automatyczne.</b> Co 20 minut aplikacja sprawdza nową wersję i instaluje ją, gdy trener nic akurat nie pisze.
+    Przed każdą aktualizacją robi kopię bazy. Czat, plan i połączenia zostają, a otwarta aplikacja na telefonie odświeża się sama.
+    Stan: <b>Profil → Wersja aplikacji</b>.</p>
+  <table>
+    <tr><th>Problem</th><th>Co zrobić</th></tr>
+    <tr><td>Aplikacja na telefonie się nie otwiera</td><td>Czy komputer jest włączony, nie śpi i Tailscale jest zalogowany?
+      Jeśli tak – <b>uruchom instalator ponownie</b> (część 2). Naprawia usługę i adres.</td></tr>
+    <tr><td>Trener nie odpowiada / błąd Claude</td><td>Profil → Konto Claude: czy jesteś zalogowany? Jeśli pisze o limicie – poczekaj na odnowienie planu.</td></tr>
+    <tr><td>Brak danych z Garmina</td><td>Profil → Garmin Connect → Rozłącz i połącz ponownie.</td></tr>
+    <tr><td>Nie przychodzą powiadomienia</td><td>Aplikacja otwierana z ikony, nie z Safari? iOS 16.4+? Ustawienia iPhone'a → Powiadomienia → Trener: włączone?</td></tr>
+    <tr><td>Zapomniane hasło</td><td>W folderze <span class="path">trener</span>, w Terminalu/PowerShell: <code>uv run coach set-password</code></td></tr>
+  </table>
+  <div class="warn"><b>Kopia zapasowa.</b> Wszystko, co Twoje, jest w folderze <span class="path">trener/data</span> i pliku
+    <span class="path">trener/.env</span>. Skopiuj je raz na jakiś czas na dysk lub do chmury. Nikomu ich nie wysyłaj.</div>
+  <p class="foot">Twoje dane, czat i plan są zapisane tylko na Twoim komputerze. Osoba, która udostępniła Ci aplikację, nie ma do nich dostępu.</p>
+</section>
+
+</body>
+</html>

@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#F5F7F9">
+<meta name="color-scheme" content="light">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Trener">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
+<link rel="icon" href="/static/icon-192.png">
+<title>Trener</title>
+<link rel="preload" href="/static/fonts/BricolageGrotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/InstrumentSans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/fonts/fonts.css">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-today" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4.5 6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H10l-4.5 3.5V16.5h0a2 2 0 0 1-1-1.7z"/></symbol>
+  <symbol id="i-notes" viewBox="0 0 24 24"><path d="M6.5 3.5h8l4 4v12a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z"/><path d="M14.5 3.5v4h4M8.5 12.5h7M8.5 16h5"/></symbol>
+  <symbol id="i-plan" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-profile" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.75"/><path d="M4.75 20c.9-3.6 3.8-5.5 7.25-5.5s6.35 1.9 7.25 5.5"/></symbol>
+  <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="14" rx="3"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8.5 5.5l1.2-2h4.6l1.2 2"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5.5M6 11l6-6 6 6"/></symbol>
+</svg>
+
+<div id="login" class="screen" hidden>
+  <div class="login-box">
+    <img src="/static/icon-192.png" alt="" width="64" height="64">
+    <h1>Twój trener kolarski</h1>
+    <form id="login-form">
+      <label for="password" class="sr-only">Hasło</label>
+      <input id="password" type="password" autocomplete="current-password" placeholder="Hasło" required>
+      <button type="submit">Zaloguj się</button>
+      <p class="muted small">To urządzenie zostanie zalogowane na rok.</p>
+    </form>
+    <form id="token-form" hidden>
+      <p class="muted">Wpisz token dostępu z pliku .env (linia COACH_APP_TOKEN). Potem ustawisz hasło.</p>
+      <label for="token" class="sr-only">Token</label>
+      <input id="token" type="password" autocomplete="off" placeholder="Token dostępu" required>
+      <button type="submit">Zaloguj się tokenem</button>
+    </form>
+    <p id="login-error" class="error" hidden></p>
+    <button type="button" id="login-switch" class="linkish">Nie mam hasła – użyj tokenu</button>
+  </div>
+</div>
+
+<div id="app" class="screen" hidden>
+  <header class="topbar">
+    <button id="back-btn" class="back-btn" hidden><span class="chev-l" aria-hidden="true"></span>Profil</button>
+    <p id="eyebrow" class="eyebrow"></p>
+    <h1 id="title">Dzisiaj</h1>
+  </header>
+
+  <main id="tab-today" class="tab"><div id="today"></div></main>
+
+  <main id="tab-chat" class="tab" hidden>
+    <div id="messages"></div>
+    <div id="typing" hidden><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span> Trener pisze odpowiedź</div>
+  </main>
+
+  <main id="tab-notes" class="tab" hidden>
+    <p class="intro">Twoje przemyślenia o treningu, sezonie i startach. Trener odpowie pod każdą notatką i dopasuje plan.</p>
+    <section class="group">
+      <h2>Cele</h2>
+      <div id="goals"></div>
+    </section>
+    <section class="group">
+      <h2>Starty i wydarzenia</h2>
+      <div id="events"></div>
+    </section>
+    <section class="group">
+      <h2>Notatki</h2>
+      <div id="notes"></div>
+    </section>
+  </main>
+
+  <main id="tab-plan" class="tab" hidden><div id="plans"></div></main>
+
+  <main id="tab-profile" class="tab" hidden>
+    <p id="conn-flash" class="flash" role="status" hidden></p>
+    <div id="profile-home">
+      <section class="group">
+        <div class="group-head"><h2>Ostatnie treningi</h2><button id="sync-now" class="ghost small-btn">Synchronizuj</button></div>
+        <div id="acts-box"><p class="muted">Wczytuję…</p></div>
+      </section>
+      <section class="group">
+        <h2>Połączenia</h2>
+        <ul class="menu">
+          <li><button data-sub="garmin"><span class="logo garmin" aria-hidden="true">G</span><span class="m-t">Garmin Connect</span><span class="m-s" id="st-garmin"></span><span class="chev-r" aria-hidden="true"></span></button></li>
+          <li><button data-sub="strava"><span class="logo strava" aria-hidden="true">S</span><span class="m-t">Strava</span><span class="m-s" id="st-strava"></span><span class="chev-r" aria-hidden="true"></span></button></li>
+          <li><button data-sub="claude"><span class="logo claude" aria-hidden="true">C</span><span class="m-t">Konto Claude</span><span class="m-s" id="st-claude"></span><span class="chev-r" aria-hidden="true"></span></button></li>
+          <li><button data-sub="tp"><span class="logo tp" aria-hidden="true">TP</span><span class="m-t">TrainingPeaks</span><span class="m-s" id="st-tp"></span><span class="chev-r" aria-hidden="true"></span></button></li>
+        </ul>
+      </section>
+      <section class="group">
+        <h2>Ustawienia</h2>
+        <ul class="menu">
+          <li><button data-sub="push"><span class="m-t">Powiadomienia</span><span class="m-s" id="st-push"></span><span class="chev-r" aria-hidden="true"></span></button></li>
+          <li><button data-sub="knows"><span class="m-t">Co trener o Tobie wie</span><span class="m-s" id="st-knows"></span><span class="chev-r" aria-hidden="true"></span></button></li>
+          <li><button data-sub="security"><span class="m-t">Hasło i urządzenia</span><span class="m-s" id="st-security"></span><span class="chev-r" aria-hidden="true"></span></button></li>
+          <li><button data-sub="version"><span class="m-t">Wersja aplikacji</span><span class="m-s" id="st-version"></span><span class="chev-r" aria-hidden="true"></span></button></li>
+        </ul>
+      </section>
+      <section class="group">
+        <div class="row-btns">
+          <button id="logout" class="ghost">Wyloguj</button>
+          <button id="reset" class="danger">Wyczyść historię czatu i notatek</button>
+        </div>
+      </section>
+    </div>
+
+    <section class="subpage" id="sub-garmin" data-title="Garmin Connect" hidden>
+      <p class="muted">Sen, HRV, gotowość, Body Battery i treningi. Garmin ma pierwszeństwo, gdy ten sam trening jest też na Stravie.</p>
+      <div class="panel"><div id="garmin-box"></div></div>
+    </section>
+    <section class="subpage" id="sub-strava" data-title="Strava" hidden>
+      <p class="muted">Treningi z mocą i tętnem. Przydaje się, gdy nie masz Garmina albo część jazd jest tylko na Stravie.</p>
+      <div class="panel"><div id="strava-box"></div></div>
+    </section>
+    <section class="subpage" id="sub-claude" data-title="Konto Claude" hidden>
+      <p class="muted">Trener myśli na planie Claude (Pro lub Max) osoby, która tu jest zalogowana. Każda instalacja używa własnego konta – nikt nie korzysta z Twojego limitu.</p>
+      <div class="panel"><div id="claude-box"><p class="muted">Sprawdzam…</p></div></div>
+    </section>
+    <section class="subpage" id="sub-tp" data-title="TrainingPeaks" hidden>
+      <p class="muted">Opcjonalnie. Trener zobaczy treningi z Twojego kalendarza TrainingPeaks i bibliotekę treningów, i będzie z nich korzystał przy planowaniu. Tylko odczyt – niczego tam nie zmienia.</p>
+      <div class="panel"><div id="tp-box"></div></div>
+    </section>
+    <section class="subpage" id="sub-push" data-title="Powiadomienia" hidden>
+      <div class="panel">
+        <p id="push-status" class="muted">–</p>
+        <div class="row-btns">
+          <button id="push-enable">Włącz powiadomienia</button>
+          <button id="push-test" class="ghost">Wyślij test</button>
+        </div>
+        <div id="push-prefs" class="toggles"></div>
+      </div>
+    </section>
+    <section class="subpage" id="sub-knows" data-title="Co trener o Tobie wie" hidden>
+      <p class="muted">Trener uzupełnia to sam z rozmów i danych. Żeby coś zmienić, napisz mu o tym na czacie.</p>
+      <div id="profile" class="prose"></div>
+    </section>
+    <section class="subpage" id="sub-security" data-title="Hasło i urządzenia" hidden>
+      <div class="panel">
+        <form id="pw-form" class="stack">
+          <label for="pw-new" id="pw-label">Nowe hasło</label>
+          <input id="pw-new" type="password" autocomplete="new-password" minlength="8" required placeholder="min. 8 znaków">
+          <button type="submit">Zapisz hasło</button>
+          <p class="small" id="pw-msg" hidden></p>
+        </form>
+        <p class="muted small" id="dev-count"></p>
+        <button id="logout-all" class="danger small-btn">Wyloguj wszystkie urządzenia</button>
+      </div>
+    </section>
+    <section class="subpage" id="sub-version" data-title="Wersja aplikacji" hidden>
+      <div class="panel" id="update-box"><p class="muted">Sprawdzam…</p></div>
+    </section>
+  </main>
+
+  <footer id="composer" hidden>
+    <div class="quick" id="quick">
+      <button data-action="morning" class="chip">Raport poranny</button>
+      <button data-action="analyze-latest" class="chip">Analizuj ostatnią jazdę</button>
+    </div>
+    <div id="attachments" class="attachments" hidden></div>
+    <form id="send-form">
+      <button type="button" id="attach-btn" class="round ghost" aria-label="Dodaj zdjęcie"><svg class="ico"><use href="#i-photo"/></svg></button>
+      <input type="file" id="file-input" accept="image/*" multiple hidden>
+      <label for="input" class="sr-only">Wiadomość</label>
+      <textarea id="input" rows="1"></textarea>
+      <button type="submit" id="send-btn" class="round" aria-label="Wyślij"><svg class="ico"><use href="#i-send"/></svg></button>
+    </form>
+  </footer>
+
+  <nav class="tabbar" aria-label="Sekcje">
+    <button data-tab="today" class="active"><svg class="ico"><use href="#i-today"/></svg><i class="dot" hidden></i><span>Dzisiaj</span></button>
+    <button data-tab="chat"><svg class="ico"><use href="#i-chat"/></svg><i class="dot" hidden></i><span>Czat</span></button>
+    <button data-tab="notes"><svg class="ico"><use href="#i-notes"/></svg><i class="dot" hidden></i><span>Notatki</span></button>
+    <button data-tab="plan"><svg class="ico"><use href="#i-plan"/></svg><i class="dot" hidden></i><span>Plan</span></button>
+    <button data-tab="profile"><svg class="ico"><use href="#i-profile"/></svg><i class="dot" hidden></i><span>Profil</span></button>
+  </nav>
+</div>
+<dialog id="ride-sheet" class="sheet" aria-labelledby="ride-title">
+  <form method="dialog"><button class="sheet-close" aria-label="Zamknij">×</button></form>
+  <div id="ride-body"></div>
+</dialog>
+<dialog id="info-sheet" class="sheet" aria-labelledby="info-body">
+  <form method="dialog"><button class="sheet-close" aria-label="Zamknij">×</button></form>
+  <div id="info-body"></div>
+</dialog>
+<script src="/static/app.js"></script>
+</body>
+</html>
