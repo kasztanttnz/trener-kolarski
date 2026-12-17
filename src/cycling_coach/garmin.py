@@ -8,7 +8,7 @@ import os
 import shutil
 import time
 import threading
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from garminconnect import Garmin, GarminConnectAuthenticationError
@@ -196,6 +196,18 @@ def sleep_synced(day: str) -> bool:
     return bool(find_key(sleep, "sleepTimeSeconds"))
 
 
+def _clock(ms: Any) -> str | None:
+    """Garmin 'local' timestamps are milliseconds with the local time written as if it were UTC."""
+    if not isinstance(ms, (int, float)):
+        return None
+    return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).strftime("%H:%M")
+
+
+def _baseline(hrv: Any, key: str) -> Any:
+    b = find_key(hrv, "baseline")
+    return b.get(key) if isinstance(b, dict) else None
+
+
 def wellness_trend(days: int) -> list[dict[str, Any]]:
     today = date.today()
     rows = []
@@ -214,6 +226,11 @@ def wellness_trend(days: int) -> list[dict[str, Any]]:
             "resting_hr": find_key(sleep, "restingHeartRate"),
             "readiness_score": find_key(ready, "score"),
             "readiness_level": find_key(ready, "level"),
+            "deep_s": find_key(sleep, "deepSleepSeconds"), "light_s": find_key(sleep, "lightSleepSeconds"),
+            "rem_s": find_key(sleep, "remSleepSeconds"), "awake_s": find_key(sleep, "awakeSleepSeconds"),
+            "sleep_start": _clock(find_key(sleep, "sleepStartTimestampLocal")),
+            "sleep_end": _clock(find_key(sleep, "sleepEndTimestampLocal")),
+            "hrv_low": _baseline(hrv, "balancedLow"), "hrv_high": _baseline(hrv, "balancedUpper"),
         })
     return rows
 

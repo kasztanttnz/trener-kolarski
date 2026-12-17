@@ -365,14 +365,61 @@ function ringHTML(score, tone) {
     <div class="ring-num"><b>${score || "–"}</b><span>na 10</span></div></div>`;
 }
 
+let todayData = null;
+
+// "Synchronizacja dziś 14:34" on top of Today; pull down to sync again.
+function syncLineHTML(ts) {
+  if (!ts) return `<p class="sync-line" id="sync-line">Pociągnij w dół, żeby pobrać dane</p>`;
+  const d = new Date(ts), today = localISO() === localISO(d);
+  const when = today ? `dziś ${d.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })}` : fmtTime(ts);
+  return `<p class="sync-line" id="sync-line"><span class="sync-dot" aria-hidden="true"></span>Synchronizacja ${esc(when)}</p>`;
+}
+
+function openWorkout(t) {
+  const pp = { ...t.plan, ftp: t.ftp }, total = workoutTotal(pp);
+  $("#workout-body").innerHTML = `<p class="muted small">Trening na dziś</p><h2 id="workout-title" class="sheet-title">${esc(t.plan.title)}</h2>
+    ${total ? `<div class="plan-meta">${dur(total)}</div>` : ""}${planBadges(t.plan)}
+    ${workoutViz(pp, "all")}<h3>Opis trenera</h3><div class="prose">${md(t.plan.description)}</div>`;
+  $("#workout-sheet").showModal();
+}
+document.addEventListener("click", (e) => { if (e.target.id === "workout-sheet") e.target.close(); });
+
+// Pull to refresh on Today: drag down from the top, release to sync with Garmin/Strava.
+(() => {
+  const tab = $("#tab-today"), box = $("#today");
+  let y0 = null, pull = 0, syncing = false;
+  const label = (txt) => { const l = $("#sync-line"); if (l) l.innerHTML = `<span class="sync-dot spin" aria-hidden="true"></span>${txt}`; };
+  tab.addEventListener("touchstart", (e) => { y0 = tab.scrollTop <= 0 && !syncing ? e.touches[0].clientY : null; pull = 0; }, { passive: true });
+  tab.addEventListener("touchmove", (e) => {
+    if (y0 === null) return;
+    pull = Math.max(0, e.touches[0].clientY - y0);
+    if (pull <= 0) return;
+    box.style.transform = `translateY(${Math.min(90, pull * 0.45)}px)`;
+    label(pull > 110 ? "Puść, żeby zsynchronizować" : "Pociągnij, żeby zsynchronizować");
+  }, { passive: true });
+  tab.addEventListener("touchend", async () => {
+    if (y0 === null) return;
+    y0 = null;
+    box.style.transition = "transform .2s ease-out"; box.style.transform = "";
+    setTimeout(() => (box.style.transition = ""), 220);
+    if (pull <= 110) { if (pull > 0 && todayData) $("#sync-line").outerHTML = syncLineHTML(todayData.sync?.synced); return; }
+    syncing = true; label("Synchronizuję…");
+    try { await api("/api/sync", { method: "POST" }); await loadToday(); }
+    catch (e) { label(`Nie udało się: ${esc(e.message)}`); }
+    finally { syncing = false; }
+  });
+})();
+
 async function loadToday() {
   const box = $("#today");
   let t;
   try { t = await api("/api/today"); } catch (e) { box.innerHTML = `<p class="error">Nie udało się wczytać ekranu: ${esc(e.message)}</p>`; return; }
   if (!t.onboarded) { box.innerHTML = welcomeHTML(); bindWelcome(); return; }
   const s = t.summary;
+  todayData = t;
   if (!claudeState) { try { claudeState = await api("/api/claude"); } catch { /* shown in Profil */ } }
-  let html = claudeState && !claudeState.logged_in ? `<section class="empty-state pw-nudge claude-nudge"><h2>Połącz trenera z Claude</h2>
+  let html = syncLineHTML(t.sync?.synced);
+  html += claudeState && !claudeState.logged_in ? `<section class="empty-state pw-nudge claude-nudge"><h2>Połącz trenera z Claude</h2>
     <p>Trener myśli dzięki Claude. Zaloguj się swoim kontem Claude (Pro lub Max) albo użyj klucza API – bez tego nie odpowie.</p>
     <button id="go-claude">Połącz z Claude</button></section>` : "";
   html += passwordSet ? "" : `<section class="empty-state pw-nudge"><h2>Ustaw hasło</h2>
@@ -382,9 +429,9 @@ async function loadToday() {
   if (s) {
     const [tone, label, advice] = STATUS[s.status] || ["green", s.status, ""];
     html += `<section class="hero">${ringHTML(s.readiness_score, tone)}
-      <div><span class="pill tone-${tone}">${esc(label)}</span><h2>${esc(advice)}</h2></div></section>
+      <div><h2>${esc(advice || label)}</h2></div></section>
       <p class="verdict">${esc(s.verdict)}</p>`;
-    html += reportFacts(s.metrics);
+    html += reportFacts(s.metrics, t.sync?.health);
   } else {
     html += `<section class="empty-state">
       <h2>Raport na dziś jeszcze nie jest gotowy</h2>
@@ -416,13 +463,13 @@ async function loadToday() {
   html += t.plan
     ? (() => { const pp = { ...t.plan, ftp: t.ftp }, total = workoutTotal(pp), chart = workoutViz(pp, "chart");
         return `<div class="workout"><div class="title">${esc(t.plan.title)}</div>${total ? `<div class="plan-meta">${dur(total)}</div>` : ""}${planBadges(t.plan)}${chart}
-          <details class="more"><summary>${chart ? "Przebieg i opis trenera" : "Opis trenera"}</summary>${chart ? workoutViz(pp, "details") : ""}<div class="prose">${md(t.plan.description)}</div></details></div>`; })()
+          <button class="linkish more-btn" id="workout-more">Szczegóły</button></div>`; })()
     : '<p class="muted">Nic nie zaplanowano. Poproś trenera na czacie o trening na dziś.</p>';
   html += `</section>`;
   }
 
   if (s?.tips?.length) html += `<section class="group"><h2>Wskazówki</h2><ul class="tips">${s.tips.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></section>`;
-  if (t.sync?.health) html += `<section class="group"><h2>Sen i trendy</h2>${recoveryHTML(t.sync.health, t.history || [], true)}<p class="updated">Dane z Garmin, synchronizacja ${esc(fmtTime(t.sync.synced))}</p></section>`;
+  if (t.sync?.health) html += `<section class="group"><h2>Sen i trendy</h2>${recoveryHTML(t.sync.health, t.history || [], true)}</section>`;
   if (t.events?.length) html += `<section class="group"><h2>Najbliższe starty</h2>${eventsHTML(t.events)}</section>`;
   if (t.goals?.length) html += `<section class="group"><h2>Cele</h2>${goalsHTML(t.goals)}</section>`;
   if (s?.updated) html += `<p class="updated">Raport z ${esc(fmtTime(s.updated))}</p>`;
@@ -432,10 +479,11 @@ async function loadToday() {
   if (ring) requestAnimationFrame(() => requestAnimationFrame(() => (ring.style.strokeDashoffset = ring.dataset.offset)));
   const btn = $("#today-report");
   if (btn) btn.addEventListener("click", () => runAction(btn));
-  $("#go-password")?.addEventListener("click", () => { showTab("profile"); showSub("security"); setTimeout(() => $("#pw-new").focus(), 300); });
+  $("#go-password")?.addEventListener("click", () => { showTab("profile"); showSub("settings"); showSub("security"); setTimeout(() => $("#pw-new").focus(), 300); });
   $("#go-claude")?.addEventListener("click", openClaudeChoice);
+  $("#workout-more")?.addEventListener("click", () => openWorkout(t));
   const go = $("#go-profile");
-  if (go) go.addEventListener("click", () => showTab("profile"));
+  if (go) go.addEventListener("click", () => { showTab("profile"); showSub("settings"); });
 }
 
 // --- recovery charts (sleep, HRV, resting HR, Body Battery) ---
@@ -445,80 +493,108 @@ const dayShort = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("pl-PL"
 const dayLong = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "short" });
 const num = (v) => String(v).replace(".", ",");
 
+// Tapping a day on a trend chart shows that day in the card's header; today's bar/dot is marked "dziś".
+const trendSel = { sleep: null, hrv: null, rhr: null };
+const isToday = (iso) => iso === localISO();
+function dayRow(hist, iso) { return hist.find((r) => r.date === iso) || {}; }
+function dayTag(key, sel) {
+  return sel && !isToday(sel) ? `<button class="day-tag" data-pick="${key}" data-date="">${esc(dayLong(sel))}<span aria-hidden="true">×</span><span class="sr-only">, pokaż dziś</span></button>` : "";
+}
+
 function sleepChart(h, hist) {
-  const total = STAGES.reduce((a, [k]) => a + (h[k] || 0), 0);
-  let html = `<div class="viz-card">
-    <div class="viz-head"><div><div class="k">Sen</div><div class="big">${h.sleep_h ? hm(h.sleep_h * 3600) : "–"}</div></div>
-      <div class="viz-side">${h.sleep_score ? `<div><b>${h.sleep_score}</b> wynik</div>` : ""}${h.sleep_start ? `<div>${h.sleep_start}–${h.sleep_end}</div>` : ""}</div></div>`;
+  const sel = trendSel.sleep, past = sel && !isToday(sel);
+  const d = past ? dayRow(hist, sel) : h;
+  const total = STAGES.reduce((a, [k]) => a + (d[k] || 0), 0);
+  let html = `<div class="viz-card" data-card="sleep">
+    <div class="viz-head"><div><div class="k">Sen ${dayTag("sleep", sel)}</div><div class="big">${d.sleep_h ? hm(d.sleep_h * 3600) : "–"}</div></div>
+      <div class="viz-side">${d.sleep_score ? `<div><b>${d.sleep_score}</b> wynik</div>` : ""}${d.sleep_start ? `<div>${d.sleep_start}–${d.sleep_end}</div>` : ""}</div></div>`;
   if (total) {
-    html += `<div class="stack-bar" role="img" aria-label="Fazy snu">${STAGES.filter(([k]) => h[k]).map(([k, label, c]) =>
-      `<span style="flex:${h[k]};background:${c}" data-tip="${label}: ${hm(h[k])}"></span>`).join("")}</div>
-      <ul class="legend">${STAGES.filter(([k]) => h[k]).map(([k, label, c]) =>
-      `<li><i style="background:${c}"></i>${label}<b>${hm(h[k])}</b></li>`).join("")}</ul>`;
-  }
+    html += `<div class="stack-bar" role="img" aria-label="Fazy snu">${STAGES.filter(([k]) => d[k]).map(([k, label, c]) =>
+      `<span style="flex:${d[k]};background:${c}" data-tip="${label}: ${hm(d[k])}"></span>`).join("")}</div>
+      <ul class="legend">${STAGES.filter(([k]) => d[k]).map(([k, label, c]) =>
+      `<li><i style="background:${c}"></i>${label}<b>${hm(d[k])}</b></li>`).join("")}</ul>`;
+  } else if (past) html += `<p class="muted small">Brak faz snu dla tej nocy.</p>`;
   const nights = hist.filter((r) => r.sleep_h).slice(-7);
   if (nights.length >= 3) {
-    const W = 320, H = 96, top = 14, base = 74, max = Math.max(9, ...nights.map((r) => r.sleep_h));
+    const W = 320, H = 96, top = 16, base = 74, max = Math.max(9, ...nights.map((r) => r.sleep_h));
     const y = (v) => base - (v / max) * (base - top), bw = 26, step = W / nights.length;
-    const target = 7.5;
-    html += `<div class="k sub">Ostatnie noce</div><svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Długość snu w ostatnich nocach">
+    const target = 7.5, shown = past ? sel : localISO();
+    html += `<div class="k sub">Ostatnie noce <span class="hint">dotknij słupka</span></div><svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Długość snu w ostatnich nocach">
       <line x1="0" x2="${W}" y1="${y(target)}" y2="${y(target)}" class="ref"/><text x="0" y="${y(target) - 4}" class="ref-label">cel 7,5 h</text>
       ${nights.map((r, i) => {
-        const x = i * step + (step - bw) / 2, last = i === nights.length - 1, hgt = base - y(r.sleep_h);
-        return `<g data-tip="${dayLong(r.date)}: ${num(r.sleep_h)} h${r.sleep_score ? `, wynik ${r.sleep_score}` : ""}">
+        const x = i * step + (step - bw) / 2, hgt = base - y(r.sleep_h), today = isToday(r.date), on = r.date === shown;
+        const cls = today ? (past ? "bar-now dim" : "bar-now") : on ? "bar-sel" : "bar";
+        return `<g class="pick" data-pick="sleep" data-date="${r.date}" role="button" aria-label="${dayLong(r.date)}: ${num(r.sleep_h)} h">
           <rect x="${i * step}" y="0" width="${step}" height="${H}" fill="transparent"/>
-          <path d="M${x},${base} v${-(hgt - 4)} q0,-4 4,-4 h${bw - 8} q4,0 4,4 v${hgt - 4} z" class="${last ? "bar-now" : "bar"}"/>
-          ${last ? `<text x="${x + bw / 2}" y="${y(r.sleep_h) - 5}" text-anchor="middle" class="val">${num(r.sleep_h)}</text>` : ""}
-          <text x="${x + bw / 2}" y="${H - 4}" text-anchor="middle" class="axis">${dayShort(r.date)}</text></g>`;
+          <path d="M${x},${base} v${-(hgt - 4)} q0,-4 4,-4 h${bw - 8} q4,0 4,4 v${hgt - 4} z" class="${cls}"/>
+          ${on ? `<text x="${x + bw / 2}" y="${y(r.sleep_h) - 5}" text-anchor="middle" class="val">${num(r.sleep_h)}</text>` : ""}
+          <text x="${x + bw / 2}" y="${H - 4}" text-anchor="middle" class="axis${today ? " today" : ""}">${today ? "dziś" : dayShort(r.date)}</text></g>`;
       }).join("")}
       <line x1="0" x2="${W}" y1="${base}" y2="${base}" class="baseline"/></svg>`;
   }
   return html + `</div>`;
 }
 
-function lineChart(points, { label, band, unit, invert }) {
-  // points: [{date, v}] ; band: [low, high] shaded "normal" range
-  const W = 320, H = 92, top = 12, bottom = 70, left = 4, right = 30;
+function lineChart(points, { label, band, unit, key, sel }) {
+  // points: [{date, v}] ; band: [low, high] shaded "normal" range ; sel: the tapped day (or null = today)
+  const W = 320, H = 92, top = 14, bottom = 70, left = 6, right = 30;
   const vals = points.map((p) => p.v).concat(band || []);
   let lo = Math.min(...vals), hi = Math.max(...vals);
   const pad = Math.max(2, (hi - lo) * 0.15); lo -= pad; hi += pad;
   const x = (i) => left + (i / Math.max(1, points.length - 1)) * (W - left - right);
   const y = (v) => bottom - ((v - lo) / (hi - lo)) * (bottom - top);
   const path = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ");
-  const last = points[points.length - 1];
+  const shownIdx = Math.max(0, sel ? points.findIndex((p) => p.date === sel) : points.length - 1);
+  const sp = points[shownIdx], step = (W - left - right) / Math.max(1, points.length - 1);
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">
     ${band ? `<rect x="${left}" y="${y(band[1])}" width="${W - left - right}" height="${y(band[0]) - y(band[1])}" class="band" rx="4"/>
       <text x="${W}" y="${y(band[1]) + 4}" text-anchor="end" class="axis">${band[1]}</text><text x="${W}" y="${y(band[0]) + 4}" text-anchor="end" class="axis">${band[0]}</text>` : ""}
     <path d="${path}" class="line"/>
-    ${points.map((p, i) => `<g data-tip="${dayLong(p.date)}: ${num(p.v)} ${unit}"><rect x="${x(i) - 14}" y="0" width="28" height="${H}" fill="transparent"/>
-      <circle cx="${x(i)}" cy="${y(p.v)}" r="${i === points.length - 1 ? 5 : 3}" class="${i === points.length - 1 ? "dot-now" : "dot"}"/></g>`).join("")}
-    <text x="${x(points.length - 1) - 8}" y="${y(last.v) - 9}" text-anchor="end" class="val">${num(last.v)}</text>
+    ${points.map((p, i) => {
+      const today = isToday(p.date), on = i === shownIdx;
+      return `<g class="pick" data-pick="${key}" data-date="${p.date}" role="button" aria-label="${dayLong(p.date)}: ${num(p.v)} ${unit}">
+        <rect x="${x(i) - step / 2}" y="0" width="${step}" height="${H}" fill="transparent"/>
+        <circle cx="${x(i)}" cy="${y(p.v)}" r="${on ? 5.5 : today ? 4.5 : 3}" class="${on && !today ? "dot-sel" : today ? "dot-now" : "dot"}"/></g>`;
+    }).join("")}
+    <text x="${Math.min(x(shownIdx), W - right - 4)}" y="${y(sp.v) - 10}" text-anchor="middle" class="val">${num(sp.v)}</text>
     <text x="${left}" y="${H - 4}" class="axis">${dayShort(points[0].date)}</text>
-    <text x="${x(points.length - 1)}" y="${H - 4}" text-anchor="middle" class="axis">dziś</text>
+    ${isToday(points[points.length - 1].date) ? `<text x="${x(points.length - 1)}" y="${H - 4}" text-anchor="middle" class="axis today">dziś</text>` : ""}
   </svg>`;
 }
 
 function hrvChart(h, hist) {
+  const sel = trendSel.hrv, past = sel && !isToday(sel), d = past ? dayRow(hist, sel) : h;
   const pts = hist.filter((r) => r.hrv_ms).map((r) => ({ date: r.date, v: r.hrv_ms }));
-  const band = h.hrv_low && h.hrv_high ? [h.hrv_low, h.hrv_high] : null;
-  let tone = "green", state = "w normie";
-  if (band && h.hrv_ms < band[0]) { tone = "amber"; state = "poniżej normy"; }
-  if (band && h.hrv_ms > band[1]) { tone = "amber"; state = "powyżej normy"; }
-  return `<div class="viz-card">
-    <div class="viz-head"><div><div class="k">HRV w nocy</div><div class="big">${h.hrv_ms ?? "–"}<small>ms</small></div></div>
-      <div class="viz-side">${band ? `<span class="pill tone-${tone}">${state}</span><div>norma ${band[0]}–${band[1]}</div>` : ""}</div></div>
-    ${pts.length >= 3 ? lineChart(pts, { label: "HRV w ostatnich dniach", band, unit: "ms" }) : ""}</div>`;
+  const band = d.hrv_low && d.hrv_high ? [d.hrv_low, d.hrv_high] : h.hrv_low && h.hrv_high ? [h.hrv_low, h.hrv_high] : null;
+  let state = "";
+  if (band && d.hrv_ms < band[0]) state = "poniżej normy";
+  if (band && d.hrv_ms > band[1]) state = "powyżej normy";
+  return `<div class="viz-card" data-card="hrv">
+    <div class="viz-head"><div><div class="k">HRV w nocy ${dayTag("hrv", sel)}</div><div class="big">${d.hrv_ms ?? "–"}<small>ms</small></div></div>
+      <div class="viz-side">${state ? `<span class="pill tone-amber">${state}</span>` : ""}${band ? `<div>norma ${band[0]}–${band[1]}</div>` : ""}</div></div>
+    ${pts.length >= 3 ? lineChart(pts, { label: "HRV w ostatnich dniach", band, unit: "ms", key: "hrv", sel: past ? sel : null }) : ""}</div>`;
 }
 
 function rhrChart(h, hist) {
+  const sel = trendSel.rhr, past = sel && !isToday(sel), d = past ? dayRow(hist, sel) : h;
   const pts = hist.filter((r) => r.resting_hr).map((r) => ({ date: r.date, v: r.resting_hr }));
-  const prev = pts.slice(0, -1).map((p) => p.v), avg = prev.length ? Math.round(prev.reduce((a, b) => a + b, 0) / prev.length) : null;
-  const diff = avg && h.resting_hr ? h.resting_hr - avg : null;
-  return `<div class="viz-card">
-    <div class="viz-head"><div><div class="k">Tętno spoczynkowe</div><div class="big">${h.resting_hr ?? "–"}<small>bpm</small></div></div>
-      <div class="viz-side">${avg ? `<div>średnio ${avg}</div>` : ""}${diff ? `<span class="pill tone-${diff >= 3 ? "amber" : "green"}">${diff > 0 ? "+" : ""}${diff} bpm</span>` : ""}</div></div>
-    ${pts.length >= 3 ? lineChart(pts, { label: "Tętno spoczynkowe w ostatnich dniach", unit: "bpm" }) : ""}</div>`;
+  const prev = pts.filter((p) => !isToday(p.date)).map((p) => p.v), avg = prev.length ? Math.round(prev.reduce((a, b) => a + b, 0) / prev.length) : null;
+  const diff = avg && d.resting_hr ? d.resting_hr - avg : null;
+  return `<div class="viz-card" data-card="rhr">
+    <div class="viz-head"><div><div class="k">Tętno spoczynkowe ${dayTag("rhr", sel)}</div><div class="big">${d.resting_hr ?? "–"}<small>bpm</small></div></div>
+      <div class="viz-side">${avg ? `<div>średnio ${avg}</div>` : ""}${diff && diff >= 3 ? `<span class="pill tone-amber">+${diff} bpm</span>` : ""}</div></div>
+    ${pts.length >= 3 ? lineChart(pts, { label: "Tętno spoczynkowe w ostatnich dniach", unit: "bpm", key: "rhr", sel: past ? sel : null }) : ""}</div>`;
 }
+
+const CARDS = { sleep: sleepChart, hrv: hrvChart, rhr: rhrChart };
+document.addEventListener("click", (e) => {
+  const g = e.target.closest?.("[data-pick]");
+  if (!g || !todayData?.sync?.health) return;
+  const key = g.dataset.pick, date = g.dataset.date;
+  trendSel[key] = !date || isToday(date) || trendSel[key] === date ? null : date;
+  const card = document.querySelector(`.viz-card[data-card="${key}"]`);
+  if (card) card.outerHTML = CARDS[key](todayData.sync.health, todayData.history || []);
+});
 
 function batteryHTML(h) {
   if (!h.body_battery) return "";
@@ -537,7 +613,8 @@ function recoveryHTML(h, hist, skipGauged = false) {
   const rest = [
     !skipGauged && h.readiness_score && `<div class="tile"><div class="k">Gotowość Garmin</div><div class="v">${h.readiness_score}</div>${h.readiness_level ? `<div class="s">${low(h.readiness_level)}</div>` : ""}</div>`,
     !skipGauged && h.stress_avg && `<div class="tile"><div class="k">Stres</div><div class="v">${h.stress_avg}</div><div class="s">średnio dziś</div></div>`,
-    h.training_status && `<div class="tile"><div class="k">Status treningowy</div><div class="v word">${low(h.training_status)}</div>${h.acute_load ? `<div class="s">obciążenie ${h.acute_load}</div>` : ""}</div>`,
+    h.training_status && (() => { const [w, c] = tstatus(h.training_status);
+      return `<button class="tile status-tile" style="--st:${c}" data-status-info aria-label="Status treningowy: ${esc(w)}. Szczegóły"><div class="k">Status treningowy</div><div class="v word">${esc(w)}</div>${h.acute_load ? `<div class="s">obciążenie ${h.acute_load}</div>` : ""}</button>`; })(),
     h.vo2max && `<div class="tile"><div class="k">VO2max</div><div class="v">${num(h.vo2max)}</div></div>`,
   ].filter(Boolean);
   return `<div class="viz">${sleepChart(h, hist)}${hrvChart(h, hist)}<div class="viz-pair">${rhrChart(h, hist)}${batteryHTML(h)}</div></div>
@@ -666,7 +743,7 @@ function statusHTML(h, hist) {
     const below = h.hrv_ms < h.hrv_low, above = h.hrv_ms > h.hrv_high;
     const [w, tone] = below ? ["poniżej normy", h.hrv_ms < h.hrv_low - 5 ? "red" : "amber"] : above ? ["powyżej normy", "amber"] : ["w normie", "green"];
     infoNow.hrv = { v: h.hrv_ms, word: w, tone, sub: `Twoja norma z ostatnich tygodni: ${h.hrv_low}–${h.hrv_high} ms.` };
-    bars.push(`<button class="gbar" data-info="hrv" aria-label="HRV ${h.hrv_ms} ms, ${w}. Szczegóły"><div class="gbar-head"><div><div class="k">HRV w nocy</div><b>${h.hrv_ms}</b><small>ms</small></div><span class="pill tone-${tone}">${w}</span></div>
+    bars.push(`<button class="gbar" data-info="hrv" aria-label="HRV ${h.hrv_ms} ms, ${w}. Szczegóły"><div class="gbar-head"><div><div class="k">HRV w nocy</div><b>${h.hrv_ms}</b><small>ms</small></div>${w === "w normie" ? "" : `<span class="pill tone-${tone}">${w}</span>`}</div>
       ${scaleBar(h.hrv_ms, h.hrv_low, h.hrv_high, Math.min(h.hrv_ms, h.hrv_low) - 10, Math.max(h.hrv_ms, h.hrv_high) + 10, tone)}
       <div class="s">Twoja norma ${h.hrv_low}–${h.hrv_high} ms</div></button>`);
   }
@@ -675,7 +752,7 @@ function statusHTML(h, hist) {
     const avg = Math.round(rhrPrev.reduce((a, b) => a + b, 0) / rhrPrev.length), diff = h.resting_hr - avg;
     const [w, tone] = diff >= 6 ? ["wyraźnie podwyższone", "red"] : diff >= 3 ? ["podwyższone", "amber"] : diff <= -3 ? ["niższe niż zwykle", "green"] : ["w normie", "green"];
     infoNow.rhr = { v: h.resting_hr, word: w, tone, sub: `Zwykle ok. ${avg} bpm (średnia z ${rhrPrev.length} dni), dziś ${diff > 0 ? "+" : ""}${diff}.` };
-    bars.push(`<button class="gbar" data-info="rhr" aria-label="Tętno spoczynkowe ${h.resting_hr} bpm, ${w}. Szczegóły"><div class="gbar-head"><div><div class="k">Tętno spoczynkowe</div><b>${h.resting_hr}</b><small>bpm</small></div><span class="pill tone-${tone}">${w}</span></div>
+    bars.push(`<button class="gbar" data-info="rhr" aria-label="Tętno spoczynkowe ${h.resting_hr} bpm, ${w}. Szczegóły"><div class="gbar-head"><div><div class="k">Tętno spoczynkowe</div><b>${h.resting_hr}</b><small>bpm</small></div>${w === "w normie" ? "" : `<span class="pill tone-${tone}">${w}</span>`}</div>
       ${scaleBar(h.resting_hr, avg - 2, avg + 2, Math.min(h.resting_hr, avg) - 6, Math.max(h.resting_hr, avg) + 6, tone)}
       <div class="s">Zwykle ok. ${avg} bpm (${diff > 0 ? "+" : ""}${diff} dziś)</div></button>`);
   }
@@ -683,16 +760,94 @@ function statusHTML(h, hist) {
   return `<section class="group"><h2>Stan organizmu</h2><div class="gauges">${out.join("")}</div>${bars.join("")}<p class="hint-tap">Dotknij, żeby zobaczyć, co oznacza każdy wynik.</p></section>`;
 }
 
-// Coach's report lines that the gauges don't already show, as label + value rows.
+// Coach's report lines that the gauges don't already show, as label + value rows. "Obciążenie" opens an explanation.
 const COVERED = /^(sen|hrv|gotowo|body battery|tętno spocz|stres)/i;
-function reportFacts(metrics) {
+function reportFacts(metrics, h) {
   const rows = (metrics || []).filter((m) => !COVERED.test(m.trim()));
   if (!rows.length) return "";
   return `<ul class="facts-list">${rows.map((m) => {
     const i = m.indexOf(":");
-    return i > 0 && i < 30 ? `<li><span>${esc(m.slice(0, i))}</span><b>${esc(m.slice(i + 1).trim())}</b></li>` : `<li><b>${esc(m)}</b></li>`;
+    const [k, v] = i > 0 && i < 30 ? [m.slice(0, i), m.slice(i + 1).trim()] : ["", m];
+    const inner = `${k ? `<span>${esc(k)}</span>` : ""}<b>${esc(v)}</b>`;
+    return /obciąż|acwr/i.test(m) ? `<li><button class="fact-btn" data-load-info aria-label="${esc(m)}. Co to znaczy">${inner}<span class="chev-r" aria-hidden="true"></span></button></li>` : `<li>${inner}</li>`;
   }).join("")}</ul>`;
 }
+
+// --- training load and training status, explained the way Garmin shows them ---
+function openSheet(html) { $("#info-body").innerHTML = html; $("#info-sheet").showModal(); }
+
+const ACWR_SCALE = [[0, 0.79, "za mało bodźca", "amber"], [0.8, 1.3, "optymalnie", "green"], [1.31, 1.5, "wysoko, uważaj", "amber"], [1.51, 9, "za szybki wzrost", "red"]];
+function openLoadInfo() {
+  const h = todayData?.sync?.health || {};
+  const r = h.acwr, cur = r != null ? ACWR_SCALE.find(([lo, hi]) => r >= lo && r <= hi) : null;
+  openSheet(`<div class="info-head"><div><div class="k">Obciążenie treningowe</div>${r != null ? `<b>${num(r)}</b><small>ACWR</small>` : ""}</div>
+      ${cur ? `<span class="pill tone-${cur[3]}">${cur[2]}</span>` : ""}</div>
+    <h3>Co to jest</h3>
+    <p>ACWR to stosunek obciążenia z ostatnich 7 dni (ostre) do średniego obciążenia z ostatnich 4 tygodni (przewlekłe).
+      Pokazuje, czy ostatnio trenujesz dużo więcej, niż organizm jest przyzwyczajony.</p>
+    ${h.acute_load ? `<h3>Twoje liczby</h3><ul class="kv-list">
+      <li><span>Obciążenie ostre (7 dni)</span><b>${h.acute_load}</b></li>
+      ${h.chronic_load ? `<li><span>Obciążenie przewlekłe (4 tyg.)</span><b>${h.chronic_load}</b></li>` : ""}
+      ${h.acute_opt_min ? `<li><span>Optymalny zakres ostrego</span><b>${h.acute_opt_min}–${h.acute_opt_max}</b></li>` : ""}</ul>` : ""}
+    <h3>Skala</h3><ul class="info-scale">${ACWR_SCALE.map(([lo, hi, w]) => {
+      const now = cur && cur[0] === lo;
+      return `<li class="${now ? "now" : ""}"><span>${hi > 5 ? `powyżej ${num(lo - 0.01)}` : `${num(lo)}–${num(hi)}`}</span><b>${w}</b>${now ? "<em>Ty dziś</em>" : ""}</li>`;
+    }).join("")}</ul>
+    <h3>Co z tym zrobić</h3><p>Między 0,8 a 1,3 forma rośnie bezpiecznie. Powyżej 1,5 rośnie ryzyko przetrenowania i kontuzji, więc trener
+      doda lżejsze dni. Poniżej 0,8 bodziec jest za mały, żeby budować formę.</p>`);
+}
+
+// Garmin's training status, with Garmin's colours.
+const TSTATUS = {
+  PEAKING: ["Szczyt formy", "#8A4FD8", "Jesteś w idealnej formie na start. Obciążenie spadło, a forma została – to dobry moment na zawody."],
+  PRODUCTIVE: ["Produktywny", "#1F9D6B", "Obciążenie i forma rosną razem. Trening działa – tak trzymaj."],
+  MAINTAINING: ["Utrzymanie", "#C9A400", "Obciążenie wystarcza, żeby utrzymać formę, ale za mało, żeby ją podnieść."],
+  RECOVERY: ["Regeneracja", "#2E8FD8", "Lżejsze obciążenie pozwala organizmowi odpocząć. Dobre przed ważnym blokiem albo startem."],
+  UNPRODUCTIVE: ["Nieproduktywny", "#E8772E", "Obciążenie jest w porządku, ale forma (VO2max) spada. Często to sygnał zmęczenia, słabego snu albo stresu."],
+  DETRAINING: ["Roztrenowanie", "#8A97A5", "Od tygodnia lub dłużej trenujesz dużo mniej niż zwykle, więc forma zaczyna spadać."],
+  OVERREACHING: ["Przeciążenie", "#D6453D", "Obciążenie jest za wysokie i nieproduktywne. Organizm potrzebuje odpoczynku."],
+  STRAINED: ["Nadwyrężenie", "#D6453D", "Regeneracja jest zaburzona (HRV, sen), więc trudno o postęp. Zwolnij na kilka dni."],
+  NO_STATUS: ["Brak statusu", "#8A97A5", "Garmin potrzebuje więcej treningów z tętnem lub mocą i pomiarów VO2max."],
+};
+const tstatus = (phrase) => TSTATUS[Object.keys(TSTATUS).find((k) => String(phrase || "").toUpperCase().startsWith(k))] || [String(phrase || "").replace(/_\d+$/, "").replace(/_/g, " ").toLowerCase(), "#8A97A5", ""];
+
+const FOCUS = [["load_low", "Niski aerobowy", "baza, strefa 1–2", "#33B5E5"], ["load_high", "Wysoki aerobowy", "tempo i próg, strefa 3–4", "#F08C2A"],
+  ["load_anaer", "Beztlenowy", "VO2max i sprinty, strefa 5+", "#8A4FD8"]];
+const BALANCE = {
+  BALANCED: "Obciążenie jest dobrze rozłożone.",
+  AEROBIC_LOW_SHORTAGE: "Brakuje bazy – dodaj długie, spokojne jazdy w strefie 2.",
+  AEROBIC_HIGH_SHORTAGE: "Brakuje tempa i progu – dodaj interwały w strefie 3–4.",
+  ANAEROBIC_SHORTAGE: "Brakuje intensywnych bodźców – dodaj krótkie, mocne interwały.",
+  AEROBIC_LOW_FOCUS: "Skupiasz się na bazie.", AEROBIC_HIGH_FOCUS: "Skupiasz się na tempie i progu.", ANAEROBIC_FOCUS: "Skupiasz się na intensywności.",
+};
+function openStatus() {
+  const h = todayData?.sync?.health || {};
+  const [word, color, what] = tstatus(h.training_status);
+  const max = Math.max(1, ...FOCUS.map(([k]) => Math.max(h[k] || 0, h[k + "_max"] || 0))) * 1.08;
+  const pct = (v) => `${Math.min(100, (v / max) * 100).toFixed(1)}%`;
+  const focus = h.load_low != null ? `<h3>Ukierunkowanie obciążenia (4 tygodnie)</h3>
+    <div class="focus">${FOCUS.map(([k, label, sub, c]) => {
+      const v = h[k] || 0, lo = h[k + "_min"], hi = h[k + "_max"];
+      const state = hi == null ? "" : v < lo ? "za mało" : v > hi ? "powyżej celu" : "w celu";
+      return `<div class="focus-row"><div class="focus-head"><span><b>${label}</b><small>${sub}</small></span><span><b>${Math.round(v)}</b><small>${state}</small></span></div>
+        <div class="focus-bar">${hi != null ? `<span class="target" style="left:${pct(lo)};width:calc(${pct(hi)} - ${pct(lo)})"></span>` : ""}
+          <span class="fill" style="width:${pct(v)};background:${c}"></span></div></div>`;
+    }).join("")}</div>
+    <p class="muted small">Szare pole to zakres, którego Garmin oczekuje przy Twojej formie.</p>
+    ${BALANCE[h.load_balance] ? `<p class="balance">${BALANCE[h.load_balance]}</p>` : ""}` : "";
+  openSheet(`<div class="k">Status treningowy</div>
+    <div class="status-big" style="--st:${color}">${esc(word)}</div>
+    ${what ? `<p>${what}</p>` : ""}
+    ${h.acute_load ? `<h3>Obciążenie</h3><ul class="kv-list">
+      <li><span>Ostre (7 dni)</span><b>${h.acute_load}${h.acute_opt_min ? ` <small>optymalnie ${h.acute_opt_min}–${h.acute_opt_max}</small>` : ""}</b></li>
+      ${h.acwr ? `<li><span>ACWR</span><b>${num(h.acwr)}</b></li>` : ""}
+      ${h.vo2max ? `<li><span>VO2max</span><b>${num(h.vo2max)}</b></li>` : ""}</ul>` : ""}
+    ${focus}`);
+}
+document.addEventListener("click", (e) => {
+  if (e.target.closest?.("[data-load-info]")) openLoadInfo();
+  if (e.target.closest?.("[data-status-info]")) openStatus();
+});
 
 // --- first launch: a short questionnaire; the coach turns it into a profile, goals and a first week ---
 function welcomeHTML() {
@@ -808,32 +963,18 @@ function factList(lines) {
   return html.replace(/<li>(?:<strong>)?([^<:]{2,42}?)(?:<\/strong>)?:\s*/g, (m, label) => `<li><span class="lbl">${label.replace(/\*\*/g, "")}</span>`);
 }
 
-// --- app version and updates ---
-async function loadUpdate(fresh = false) {
-  const box = $("#update-box");
+// --- app version: a small note at the bottom of Ustawienia; updates install themselves ---
+async function loadUpdate() {
+  const box = $("#version-note");
   let u;
-  try { u = await api(fresh ? "/api/update/check" : "/api/update", fresh ? { method: "POST" } : {}); }
-  catch (e) { box.innerHTML = `<p class="error">Nie udało się sprawdzić wersji: ${esc(e.message)}</p>`; return; }
-  setStatus("version", u.available ? "Nowa wersja" : esc(u.current), false);
-  let html = `<div class="connected"><p class="ver">Wersja ${esc(u.current)}</p>`;
-  if (u.mode === "git") html += `<button class="ghost small-btn" id="upd-check">Sprawdź</button>`;
-  html += `</div>`;
-  if (u.mode === "docker") html += `<p class="muted small">Aktualizacja na serwerze: uruchom <code>scripts/update.sh</code>. Dane zostają bez zmian.</p>`;
-  else if (u.mode !== "git") html += `<p class="muted small">Ta kopia nie jest połączona ze wspólnym repozytorium, więc nie aktualizuje się sama.</p>`;
-  else if (u.error) html += `<p class="error">Nie udało się sprawdzić: ${esc(u.error)}</p>`;
-  else if (u.available) {
-    html += `<p><strong>Dostępna wersja ${esc(u.latest || "nowa")}</strong></p>
-      ${u.notes?.length ? `<ul class="notes-list">${u.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
-      <button id="upd-apply">Aktualizuj teraz</button>
-      <p class="muted small">Twoje dane, czat i połączenia zostają. Przed aktualizacją robimy kopię bazy.</p>`;
-  } else html += `<p class="muted small">Masz najnowszą wersję. ${u.auto ? "Nowe wersje instalują się same (sprawdzamy co 20 minut), a otwarta aplikacja odświeża się po aktualizacji." : ""}</p>`;
-  box.innerHTML = html;
-  $("#upd-check")?.addEventListener("click", () => { box.querySelector("#upd-check").disabled = true; loadUpdate(true); });
-  $("#upd-apply")?.addEventListener("click", async (e) => {
+  try { u = await api("/api/update"); } catch { box.textContent = ""; return; }
+  if (!u.available) { box.textContent = `Wersja ${u.current}${u.mode === "git" ? ", aktualizuje się sama" : ""}`; return; }
+  box.innerHTML = `Wersja ${esc(u.current)}. Dostępna nowa wersja. <button class="linkish" id="upd-apply">Aktualizuj teraz</button>`;
+  $("#upd-apply").addEventListener("click", async (e) => {
     const btn = e.currentTarget; btn.disabled = true; btn.textContent = "Aktualizuję…";
     try {
-      const r = await api("/api/update/apply", { method: "POST" });
-      box.innerHTML = `<p><strong>Zaktualizowano do wersji ${esc(r.to)}.</strong></p><p class="muted">Aplikacja uruchamia się ponownie…</p>`;
+      await api("/api/update/apply", { method: "POST" });
+      box.textContent = "Zaktualizowano. Aplikacja uruchamia się ponownie…";
       for (let i = 0; i < 60; i++) {  // wait for the restarted server, then load the new code
         await new Promise((ok) => setTimeout(ok, 2000));
         try { const res = await fetch("/", { cache: "no-store" }); if (res.ok) { location.reload(); return; } } catch {}
@@ -921,6 +1062,10 @@ async function loadConnections() {
   setStatus("garmin", g.connected ? "Połączono" : "Niepołączony", g.connected);
   setStatus("strava", st.connected ? "Połączono" : "Niepołączona", st.connected);
   api("/api/dev").then((d) => setStatus("dev", d.enabled ? "Włączony" : "", d.enabled)).catch(() => {});
+  api("/api/checkin/settings").then((c) => {
+    $("#li-stats").hidden = c.home || !c.active;  // the author's own install receives the check-ins, it doesn't send any
+    setStatus("stats", c.enabled ? "Włączone" : "Wyłączone", false);
+  }).catch(() => {});
   renderActs(c.sync);
   lastHistory = c.history;
 }
@@ -995,6 +1140,13 @@ async function loadDev() {
     <div class="panel"><h3>Tokeny dzisiaj</h3><dl class="dev-grid">
       ${row("Zapytania", num(u.runs))}${row("Wejście", k(u.in))}${row("Cache odczyt", k(u.cache_read))}
       ${row("Cache zapis", k(u.cache_write))}${row("Wyjście", k(u.out))}</dl></div>
+    <div class="panel"><h3>Użytkownicy: ${d.users.length}</h3>
+      <ul class="dev-users">${d.users.map((u) => `<li><div><strong>${u.me ? "Ty" : esc(u.name || "Bez imienia")}</strong>
+        <span class="muted small">${esc(u.claude)} · wersja ${esc(u.version)}</span></div>
+        <div class="du-r"><span>${num(u.replies_week)} odp. / 7 dni</span>
+        <span class="muted small">aktywny ${esc(u.last_active || "–")}${u.me ? "" : `, zgłoszenie ${esc(fmtTime(u.seen))}`}</span>
+        ${u.me ? "" : `<button class="ghost small-btn" data-forget="${esc(u.id)}">Usuń</button>`}</div></li>`).join("")}</ul>
+      <p class="muted small">${d.home ? "Inne instalacje zgłaszają się raz dziennie, gdy ten Mac jest włączony. Osoby, które wyłączyły wysyłanie, nie są tu widoczne." : "Ta instalacja wysyła statystyki autorowi – listę wszystkich widzi tylko on."}</p></div>
     <div class="panel"><h3>Zadania w tle</h3><dl class="dev-grid">
       ${d.jobs.map((j) => row(esc(j.id), `następne ${esc(j.next)}`)).join("")}</dl>
       <div class="row-btns dev-actions">
@@ -1009,10 +1161,30 @@ async function loadDev() {
   const log = box.querySelector(".dev-log"); log.scrollTop = log.scrollHeight;
   $("#dev-refresh").addEventListener("click", loadDev);
   $("#dev-off").addEventListener("click", async () => { await api("/api/dev/lock", { method: "POST" }); loadDev(); });
+  box.querySelectorAll("[data-forget]").forEach((b) => b.addEventListener("click", () => confirmClick(b, "Na pewno?", async () => {
+    await api(`/api/dev/users/${b.dataset.forget}`, { method: "DELETE" }); loadDev();
+  })));
   box.querySelectorAll("[data-dev-run]").forEach((b) => b.addEventListener("click", async () => {
     try { $("#dev-msg").textContent = (await api(`/api/dev/run/${b.dataset.devRun}`, { method: "POST" })).ok; }
     catch (e) { $("#dev-msg").textContent = e.message; }
   }));
+}
+
+// --- Statystyki dla autora: what this install reports once a day, with a switch ---
+async function loadStats() {
+  const box = $("#stats-box");
+  let c;
+  try { c = await api("/api/checkin/settings"); } catch (e) { box.innerHTML = `<p class="error">${esc(e.message)}</p>`; return; }
+  setStatus("stats", c.enabled ? "Włączone" : "Wyłączone", false);
+  const s = c.sends;
+  box.innerHTML = `<p><strong>${c.enabled ? "Wysyłanie jest włączone" : "Wysyłanie jest wyłączone"}</strong></p>
+    <p class="muted small">Wysyłane dane: imię z profilu (${esc(s.name || "brak")}), ostatni dzień korzystania (${esc(s.last_active || "–")}),
+    liczba odpowiedzi trenera w tym tygodniu (${num(s.replies_week)}), sposób połączenia z Claude (${esc(s.claude)}) i wersja aplikacji.</p>
+    <button id="stats-toggle" class="${c.enabled ? "ghost" : ""}">${c.enabled ? "Wyłącz wysyłanie" : "Włącz wysyłanie"}</button>`;
+  $("#stats-toggle").addEventListener("click", async () => {
+    await api("/api/checkin/settings", { method: "POST", body: JSON.stringify({ enabled: !c.enabled }) });
+    loadStats();
+  });
 }
 
 // --- Profile sub-screens ---
@@ -1023,18 +1195,23 @@ function showSub(name, push = true, then = null) {
   document.querySelectorAll(".subpage").forEach((x) => (x.hidden = x !== sub));
   $("#title").textContent = sub.dataset.title;
   $("#eyebrow").textContent = "";
+  const parent = sub.dataset.parent;
   $("#back-btn").hidden = false;
+  $("#back-label").textContent = parent ? $(`#sub-${parent}`).dataset.title : "Profil";
+  $("#settings-btn").hidden = true;
   $("#tab-profile").scrollTop = 0;
+  if (name === "settings") loadUpdate();
   if (name === "claude") loadClaude().then(() => then && then());
   if (name === "tp") loadTP();
-  if (name === "version") loadUpdate();
   if (name === "dev") loadDev();
+  if (name === "stats") loadStats();
   if (push) history.pushState({ sub: name }, "");
 }
 function closeSub() {
   document.querySelectorAll(".subpage").forEach((x) => (x.hidden = true));
   $("#profile-home").hidden = false;
   $("#back-btn").hidden = true;
+  $("#settings-btn").hidden = currentTab !== "profile";
   if (currentTab === "profile") $("#title").textContent = TITLES.profile;
 }
 document.addEventListener("click", (e) => {
@@ -1043,7 +1220,12 @@ document.addEventListener("click", (e) => {
   if (b.dataset.sub === "claude" && claudeState && !claudeState.logged_in) { openClaudeChoice(); return; }
   showSub(b.dataset.sub);
 });
-$("#back-btn").addEventListener("click", () => { if (history.state?.sub) history.back(); else closeSub(); });
+$("#settings-btn").addEventListener("click", () => showSub("settings"));
+$("#back-btn").addEventListener("click", () => {
+  if (history.state?.sub) { history.back(); return; }
+  const open = document.querySelector(".subpage:not([hidden])");
+  if (open?.dataset.parent) showSub(open.dataset.parent, false); else closeSub();
+});
 window.addEventListener("popstate", (e) => { if (e.state?.sub) showSub(e.state.sub, false); else closeSub(); });
 
 // --- Konto Claude: which account the coach thinks with; sign in from the phone ---
@@ -1276,6 +1458,7 @@ function showTab(name) {
   if (name === "today") loadToday();
   if (name === "notes") { loadGoals(); loadEvents(); $("#tab-notes").scrollTop = 0; }
   if (name === "plan") loadPlans();
+  $("#settings-btn").hidden = true;
   if (name === "profile") { closeSub(); loadProfile(); }
   if (name === "chat") scrollBottom(true);
   markSeen(name);

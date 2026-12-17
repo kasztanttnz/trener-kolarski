@@ -25,6 +25,7 @@
   <symbol id="i-plan" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
   <symbol id="i-profile" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.75"/><path d="M4.75 20c.9-3.6 3.8-5.5 7.25-5.5s6.35 1.9 7.25 5.5"/></symbol>
   <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="14" rx="3"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8.5 5.5l1.2-2h4.6l1.2 2"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5.5M6 11l6-6 6 6"/></symbol>
 </svg>
 
@@ -51,9 +52,10 @@
 
 <div id="app" class="screen" hidden>
   <header class="topbar">
-    <button id="back-btn" class="back-btn" hidden><span class="chev-l" aria-hidden="true"></span>Profil</button>
+    <button id="back-btn" class="back-btn" hidden><span class="chev-l" aria-hidden="true"></span><span id="back-label">Profil</span></button>
     <p id="eyebrow" class="eyebrow"></p>
     <h1 id="title">Dzisiaj</h1>
+    <button id="settings-btn" class="icon-btn" aria-label="Ustawienia" hidden><svg class="ico"><use href="#i-gear"/></svg></button>
   </header>
 
   <main id="tab-today" class="tab"><div id="today"></div></main>
@@ -89,6 +91,14 @@
         <div id="acts-box"><p class="muted">Wczytuję…</p></div>
       </section>
       <section class="group">
+        <ul class="menu">
+          <li><button data-sub="knows"><span class="m-t">Co trener o Tobie wie</span><span class="m-s" id="st-knows"></span><span class="chev-r" aria-hidden="true"></span></button></li>
+        </ul>
+      </section>
+    </div>
+
+    <section class="subpage" id="sub-settings" data-title="Ustawienia" hidden>
+      <section class="group">
         <h2>Połączenia</h2>
         <ul class="menu">
           <li><button data-sub="garmin"><span class="logo garmin" aria-hidden="true">G</span><span class="m-t">Garmin Connect</span><span class="m-s" id="st-garmin"></span><span class="chev-r" aria-hidden="true"></span></button></li>
@@ -98,12 +108,11 @@
         </ul>
       </section>
       <section class="group">
-        <h2>Ustawienia</h2>
+        <h2>Aplikacja</h2>
         <ul class="menu">
           <li><button data-sub="push"><span class="m-t">Powiadomienia</span><span class="m-s" id="st-push"></span><span class="chev-r" aria-hidden="true"></span></button></li>
-          <li><button data-sub="knows"><span class="m-t">Co trener o Tobie wie</span><span class="m-s" id="st-knows"></span><span class="chev-r" aria-hidden="true"></span></button></li>
           <li><button data-sub="security"><span class="m-t">Hasło i urządzenia</span><span class="m-s" id="st-security"></span><span class="chev-r" aria-hidden="true"></span></button></li>
-          <li><button data-sub="version"><span class="m-t">Wersja aplikacji</span><span class="m-s" id="st-version"></span><span class="chev-r" aria-hidden="true"></span></button></li>
+          <li id="li-stats"><button data-sub="stats"><span class="m-t">Statystyki dla autora</span><span class="m-s" id="st-stats"></span><span class="chev-r" aria-hidden="true"></span></button></li>
           <li><button data-sub="dev"><span class="m-t">Tryb deweloperski</span><span class="m-s" id="st-dev"></span><span class="chev-r" aria-hidden="true"></span></button></li>
         </ul>
       </section>
@@ -113,25 +122,25 @@
           <button id="reset" class="danger">Wyczyść historię czatu i notatek</button>
         </div>
       </section>
-    </div>
-
-    <section class="subpage" id="sub-garmin" data-title="Garmin Connect" hidden>
+      <p class="version-note" id="version-note"></p>
+    </section>
+    <section class="subpage" id="sub-garmin" data-parent="settings" data-title="Garmin Connect" hidden>
       <p class="muted">Sen, HRV, gotowość, Body Battery i treningi. Garmin ma pierwszeństwo, gdy ten sam trening jest też na Stravie.</p>
       <div class="panel"><div id="garmin-box"></div></div>
     </section>
-    <section class="subpage" id="sub-strava" data-title="Strava" hidden>
+    <section class="subpage" id="sub-strava" data-parent="settings" data-title="Strava" hidden>
       <p class="muted">Treningi z mocą i tętnem. Przydaje się, gdy nie masz Garmina albo część jazd jest tylko na Stravie.</p>
       <div class="panel"><div id="strava-box"></div></div>
     </section>
-    <section class="subpage" id="sub-claude" data-title="Konto Claude" hidden>
+    <section class="subpage" id="sub-claude" data-parent="settings" data-title="Konto Claude" hidden>
       <p class="muted">Trener myśli dzięki Claude: Twoim kontem Claude (Pro lub Max) albo kluczem API. Każda instalacja ma własne połączenie.</p>
       <div class="panel"><div id="claude-box"><p class="muted">Sprawdzam…</p></div></div>
     </section>
-    <section class="subpage" id="sub-tp" data-title="TrainingPeaks" hidden>
+    <section class="subpage" id="sub-tp" data-parent="settings" data-title="TrainingPeaks" hidden>
       <p class="muted">Opcjonalnie. Trener zobaczy treningi z Twojego kalendarza TrainingPeaks i bibliotekę treningów, i będzie z nich korzystał przy planowaniu. Tylko odczyt – niczego tam nie zmienia.</p>
       <div class="panel"><div id="tp-box"></div></div>
     </section>
-    <section class="subpage" id="sub-push" data-title="Powiadomienia" hidden>
+    <section class="subpage" id="sub-push" data-parent="settings" data-title="Powiadomienia" hidden>
       <div class="panel">
         <p id="push-status" class="muted">–</p>
         <div class="row-btns">
@@ -145,7 +154,7 @@
       <p class="muted">Trener uzupełnia to sam z rozmów i danych. Żeby coś zmienić, napisz mu o tym na czacie.</p>
       <div id="profile" class="prose"></div>
     </section>
-    <section class="subpage" id="sub-security" data-title="Hasło i urządzenia" hidden>
+    <section class="subpage" id="sub-security" data-parent="settings" data-title="Hasło i urządzenia" hidden>
       <div class="panel">
         <form id="pw-form" class="stack">
           <label for="pw-new" id="pw-label">Nowe hasło</label>
@@ -157,10 +166,11 @@
         <button id="logout-all" class="danger small-btn">Wyloguj wszystkie urządzenia</button>
       </div>
     </section>
-    <section class="subpage" id="sub-version" data-title="Wersja aplikacji" hidden>
-      <div class="panel" id="update-box"><p class="muted">Sprawdzam…</p></div>
+    <section class="subpage" id="sub-stats" data-parent="settings" data-title="Statystyki dla autora" hidden>
+      <p class="muted">Raz dziennie aplikacja wysyła autorowi krótką informację, żeby wiedział, ile osób korzysta z trenera i jak często. Bez lokalizacji, e-maila i danych treningowych.</p>
+      <div class="panel" id="stats-box"><p class="muted">Sprawdzam…</p></div>
     </section>
-    <section class="subpage" id="sub-dev" data-title="Tryb deweloperski" hidden>
+    <section class="subpage" id="sub-dev" data-parent="settings" data-title="Tryb deweloperski" hidden>
       <div id="dev-box"><p class="muted">Sprawdzam…</p></div>
     </section>
   </main>
@@ -206,6 +216,10 @@
 <dialog id="ride-sheet" class="sheet" aria-labelledby="ride-title">
   <form method="dialog"><button class="sheet-close" aria-label="Zamknij">×</button></form>
   <div id="ride-body"></div>
+</dialog>
+<dialog id="workout-sheet" class="sheet" aria-labelledby="workout-title">
+  <form method="dialog"><button class="sheet-close" aria-label="Zamknij">×</button></form>
+  <div id="workout-body"></div>
 </dialog>
 <dialog id="info-sheet" class="sheet" aria-labelledby="info-body">
   <form method="dialog"><button class="sheet-close" aria-label="Zamknij">×</button></form>

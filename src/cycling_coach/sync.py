@@ -46,6 +46,19 @@ def _garmin_health(day: str) -> dict[str, Any]:
         "readiness_level": f(ready, "level"),
         "training_status": f(status, "trainingStatusFeedbackPhrase"),
         "acute_load": _num(f(status, "dailyTrainingLoadAcute")),
+        "chronic_load": _num(f(status, "dailyTrainingLoadChronic")),
+        "acwr": f(status, "dailyAcuteChronicWorkloadRatio"),
+        "acwr_status": f(status, "acwrStatus"),
+        "acute_opt_min": _num(f(status, "minTrainingLoadChronic")),
+        "acute_opt_max": _num(f(status, "maxTrainingLoadChronic")),
+        # Training load focus, last 4 weeks (Garmin: low aerobic / high aerobic / anaerobic, with target ranges)
+        "load_low": _num(f(status, "monthlyLoadAerobicLow")),
+        "load_low_min": f(status, "monthlyLoadAerobicLowTargetMin"), "load_low_max": f(status, "monthlyLoadAerobicLowTargetMax"),
+        "load_high": _num(f(status, "monthlyLoadAerobicHigh")),
+        "load_high_min": f(status, "monthlyLoadAerobicHighTargetMin"), "load_high_max": f(status, "monthlyLoadAerobicHighTargetMax"),
+        "load_anaer": _num(f(status, "monthlyLoadAnaerobic")),
+        "load_anaer_min": f(status, "monthlyLoadAnaerobicTargetMin"), "load_anaer_max": f(status, "monthlyLoadAnaerobicTargetMax"),
+        "load_balance": f(status, "trainingBalanceFeedbackPhrase"),
         "vo2max": f(status, "vo2MaxPreciseValue") or f(status, "vo2MaxValue"),
         "steps": f(stats, "totalSteps"),
         "body_battery_low": f(stats, "bodyBatteryLowestValue"),
@@ -56,7 +69,8 @@ def _garmin_health(day: str) -> dict[str, Any]:
         "hrv_low": (f(hrv, "baseline") or {}).get("balancedLow") if isinstance(f(hrv, "baseline"), dict) else None,
         "hrv_high": (f(hrv, "baseline") or {}).get("balancedUpper") if isinstance(f(hrv, "baseline"), dict) else None,
     }
-    return {k: v for k, v in out.items() if v not in (None, "", 0)}
+    keep_zero = {"load_low", "load_high", "load_anaer", "load_low_min", "load_high_min", "load_anaer_min"}
+    return {k: v for k, v in out.items() if v not in (None, "") and (v != 0 or k in keep_zero)}
 
 
 def _clock(ms: Any) -> str | None:
@@ -69,7 +83,10 @@ def _clock(ms: Any) -> str | None:
 
 # --- daily history for the trend charts (kept in the database, last 30 days) ---------------------
 
-HISTORY_KEYS = ("sleep_h", "sleep_score", "hrv_ms", "resting_hr", "readiness_score", "body_battery_high")
+HISTORY_KEYS = ("sleep_h", "sleep_score", "hrv_ms", "resting_hr", "readiness_score", "body_battery_high",
+                "deep_s", "light_s", "rem_s", "awake_s", "sleep_start", "sleep_end", "hrv_low", "hrv_high")
+# Nights the app can show in detail when a past day is tapped on the chart.
+_NIGHT_KEYS = ("deep_s", "light_s", "rem_s", "awake_s", "sleep_start", "sleep_end", "hrv_low", "hrv_high")
 
 
 def history() -> dict[str, dict[str, Any]]:
@@ -89,7 +106,8 @@ def _update_history(day: str, health: dict[str, Any]) -> None:
         hist[day] = {**hist.get(day, {}), **row}
     # Once a day, fill in missing recent days from Garmin (first sync after connecting, or after gaps).
     today = datetime.now(ZoneInfo(settings.timezone)).date()
-    missing = [d for d in (str(today - timedelta(days=i)) for i in range(1, 10)) if d not in hist]
+    missing = [d for d in (str(today - timedelta(days=i)) for i in range(1, 10))
+               if d not in hist or (hist[d].get("sleep_h") and "sleep_start" not in hist[d])]
     if missing and db.get_kv("history_backfill") != str(today):
         db.set_kv("history_backfill", str(today))
         for r in garmin.wellness_trend(10):
@@ -98,6 +116,7 @@ def _update_history(day: str, health: dict[str, Any]) -> None:
             hist.setdefault(r["date"], {}).update({k: v for k, v in {
                 "sleep_h": r.get("sleep_h"), "sleep_score": r.get("sleep_score"), "hrv_ms": r.get("hrv_last_night_avg"),
                 "resting_hr": r.get("resting_hr"), "readiness_score": r.get("readiness_score"),
+                **{k: r.get(k) for k in _NIGHT_KEYS},
             }.items() if v is not None})
     _save_history(hist)
 

@@ -14,7 +14,7 @@ import time
 from datetime import date
 from typing import Any
 
-from . import coach, db, jobs, sync, updates
+from . import checkin, coach, db, jobs, sync, updates
 from .config import settings
 
 _SALT = b"trener-kolarski-dev"
@@ -92,7 +92,7 @@ def info() -> dict[str, Any]:
         return {"enabled": False}
     lines = _log_lines()
     sched = jobs.SCHED
-    names = {"morning": "Raport poranny", "activities": "Nowe treningi", "sync": "Synchronizacja", "updates": "Aktualizacje"}
+    names = {"morning": "Raport poranny", "activities": "Nowe treningi", "sync": "Synchronizacja", "updates": "Aktualizacje", "checkin": "Statystyki dla autora"}
     job_list = [{"id": names.get(j.id, j.id), "next": j.next_run_time.strftime("%H:%M") if j.next_run_time else "–"}
                 for j in (sched.get_jobs() if sched else [])]
     db_size = settings.db_path.stat().st_size if settings.db_path.exists() else 0
@@ -114,6 +114,8 @@ def info() -> dict[str, Any]:
         "jobs": job_list,
         "usage_today": _usage_today(lines),
         "log": log_tail,
+        "users": checkin.users(),
+        "home": checkin.is_home(),
     }
 
 

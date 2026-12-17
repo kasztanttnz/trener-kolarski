@@ -81,6 +81,10 @@ nie pisze (`COACH_AUTO_UPDATE=true` w `.env`). Otwarta aplikacja na telefonie od
 Profil → Wersja aplikacji, albo w terminalu `uv run coach update`. Twoje dane nie są zmieniane, a przed każdą aktualizacją
 aplikacja robi kopię bazy w `data/backups`.
 
+**Statystyki dla autora:** raz dziennie aplikacja wysyła autorowi imię z profilu, ostatni dzień korzystania, liczbę
+odpowiedzi trenera w tygodniu, sposób połączenia z Claude i wersję (bez lokalizacji, e-maila i danych treningowych).
+Wyłączysz to w Profil → Statystyki dla autora.
+
 ---
 
 ## Pierwsze uruchomienie

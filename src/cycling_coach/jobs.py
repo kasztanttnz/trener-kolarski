@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from apscheduler.schedulers.background import BackgroundScheduler
 
-from . import coach, db, garmin, push, strava, sync, updates
+from . import checkin, coach, db, garmin, push, strava, sync, updates
 from .config import settings
 
 log = logging.getLogger(__name__)
@@ -142,5 +142,7 @@ def start() -> BackgroundScheduler:
     # New versions are picked up within ~20 minutes of being published (installed when the coach is idle).
     sched.add_job(updates.nightly, "interval", minutes=20, id="updates",
                   next_run_time=datetime.now(ZoneInfo(settings.timezone)) + __import__("datetime").timedelta(minutes=2))
+    sched.add_job(checkin.send, "interval", hours=3, id="checkin",
+                  next_run_time=datetime.now(ZoneInfo(settings.timezone)) + __import__("datetime").timedelta(minutes=3))
     sched.start()
     return sched

@@ -21,7 +21,7 @@ from pydantic import BaseModel
 
 from garminconnect import GarminConnectAuthenticationError, GarminConnectTooManyRequestsError
 
-from . import auth, badges, claude_code, coach, db, devmode, garmin, jobs, push, rides, strava, sync, trainingpeaks, updates
+from . import auth, badges, checkin, claude_code, coach, db, devmode, garmin, jobs, push, rides, strava, sync, trainingpeaks, updates
 from .config import settings
 
 log = logging.getLogger(__name__)
@@ -564,6 +564,40 @@ def dev_run(action: str) -> dict[str, Any]:
     threading.Thread(target=work, daemon=True).start()
     log.info("dev action started: %s", action)
     return {"ok": f"Uruchomiono: {title}"}
+
+
+@app.delete("/api/dev/users/{iid}", dependencies=[Depends(require_token)])
+def dev_forget_user(iid: str) -> dict[str, Any]:
+    if not devmode.enabled():
+        raise HTTPException(403, "Tryb deweloperski jest wyłączony.")
+    checkin.forget(iid)
+    return devmode.info()
+
+
+# --- check-ins: other installs report who uses the coach (no app token: they come from other computers) ---
+
+@app.post("/api/checkin")
+def checkin_receive(body: dict[str, Any]) -> dict[str, str]:
+    if not checkin.is_home():
+        raise HTTPException(404, "Not found")
+    try:
+        checkin.receive(body)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": "1"}
+
+
+@app.get("/api/checkin/settings", dependencies=[Depends(require_token)])
+def checkin_settings() -> dict[str, Any]:
+    return {"enabled": checkin.enabled(), "home": checkin.is_home(), "active": bool(checkin.REPORT_URL), "sends": checkin.stats()}
+
+
+@app.post("/api/checkin/settings", dependencies=[Depends(require_token)])
+def checkin_set(body: dict[str, Any]) -> dict[str, Any]:
+    checkin.set_enabled(bool(body.get("enabled")))
+    if checkin.enabled():
+        threading.Thread(target=checkin.send, kwargs={"force": True}, daemon=True).start()
+    return checkin_settings()
 
 
 # --- updates (new versions from the shared repository) -------------------------------------------

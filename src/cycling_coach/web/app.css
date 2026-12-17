@@ -67,7 +67,11 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent); box-sh
 .login-box form { display: grid; gap: 12px; margin-top: 20px; }
 
 /* Header */
-.topbar { padding: calc(env(safe-area-inset-top) + 14px) 20px 6px; }
+.topbar { padding: calc(env(safe-area-inset-top) + 14px) 20px 6px; position: relative; }
+.icon-btn { position: absolute; right: max(12px, calc(50% - 338px)); bottom: 6px; width: 44px; height: 44px; min-height: 44px; padding: 0;
+  border-radius: 50%; background: transparent; color: var(--ink); display: grid; place-items: center; }
+.icon-btn .ico { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.icon-btn:active { background: var(--line); }
 .eyebrow { margin: 0; font-size: 15px; color: var(--muted); }
 .eyebrow:empty { display: none; }
 .topbar h1 { margin: 0; font-size: 34px; line-height: 1.1; font-weight: 700; }
@@ -536,3 +540,56 @@ kbd { font: 600 13px var(--body); background: var(--paper); border: 1px solid va
 .dev-actions { margin-top: 14px; }
 .dev-log { font: 11.5px/1.45 ui-monospace, Menlo, monospace; background: var(--paper); border-radius: 8px; padding: 10px;
   margin: 10px 0 0; max-height: 320px; overflow: auto; white-space: pre-wrap; word-break: break-all; -webkit-overflow-scrolling: touch; }
+.dev-users { list-style: none; margin: 10px 0 8px; padding: 0; }
+.dev-users li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.dev-users li:first-child { border-top: 0; }
+.dev-users li > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dev-users .du-r { align-items: flex-end; text-align: right; }
+.version-note { text-align: center; font-size: 13px; color: var(--muted); margin: 26px 0 8px; }
+.version-note .linkish { font-size: 13px; min-height: 0; margin: 0; }
+
+/* Today: sync time on top, pull to refresh */
+.sync-line { display: flex; align-items: center; gap: 7px; justify-content: center; font-size: 13px; color: var(--muted); margin: 0 0 10px; min-height: 20px; }
+.sync-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.sync-dot.spin { width: 12px; height: 12px; background: none; border: 2px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .sync-dot.spin { animation: none; } }
+.more-btn { margin-top: 10px; font-weight: 600; }
+
+/* report rows that open an explanation */
+.facts-list .fact-btn { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 1fr auto; column-gap: 10px; cursor: pointer; }
+.facts-list .fact-btn span:first-child { grid-column: 1; }
+.facts-list .fact-btn b { grid-column: 1; font-weight: 600; }
+.facts-list .fact-btn .chev-r { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.facts-list .fact-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+
+/* training status tile in Garmin's colour */
+button.status-tile { text-align: left; background: var(--st); color: #fff; box-shadow: none; display: block; width: 100%; font: inherit; cursor: pointer; }
+button.status-tile .k, button.status-tile .s { color: rgba(255, 255, 255, .86); }
+.status-big { font-family: var(--display); font-size: 30px; font-weight: 700; color: var(--st); margin: 2px 44px 10px 0; }
+.kv-list { list-style: none; padding: 0; margin: 4px 0 0; }
+.kv-list li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.kv-list li:last-child { border-bottom: 0; }
+.kv-list span { color: var(--muted); }
+.kv-list small { color: var(--muted); font-weight: 500; margin-left: 4px; }
+.focus { display: grid; gap: 14px; margin-top: 8px; }
+.focus-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.focus-head span { display: flex; flex-direction: column; }
+.focus-head span:last-child { align-items: flex-end; }
+.focus-head small { font-size: 13px; color: var(--muted); }
+.focus-bar { position: relative; height: 12px; border-radius: 999px; background: var(--paper); overflow: hidden; }
+.focus-bar .target { position: absolute; top: 0; bottom: 0; background: rgba(94, 108, 121, .22); }
+.focus-bar .fill { position: absolute; left: 0; top: 3px; bottom: 3px; border-radius: 999px; }
+.balance { margin-top: 12px !important; font-weight: 600; }
+
+/* tappable days on trend charts */
+.chart .pick { cursor: pointer; }
+.chart .bar-sel { fill: #162868; }
+.chart .bar-now.dim { fill: var(--accent); opacity: .45; }
+.chart .dot-sel { fill: #162868; stroke: var(--surface); stroke-width: 2.5; }
+.chart .axis.today { fill: var(--accent); font-weight: 700; }
+.day-tag { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; min-height: 0; padding: 2px 8px; border-radius: 999px;
+  background: #E6EBFB; color: #162868; font-size: 12px; font-weight: 600; vertical-align: 1px; box-shadow: none; }
+.k.sub .hint { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 4px; }
+.tiles button.status-tile { grid-column: 1 / -1; }
+.focus + .muted { margin-top: 10px !important; }
