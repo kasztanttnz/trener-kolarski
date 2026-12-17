@@ -371,7 +371,11 @@ async function loadToday() {
   try { t = await api("/api/today"); } catch (e) { box.innerHTML = `<p class="error">Nie udało się wczytać ekranu: ${esc(e.message)}</p>`; return; }
   if (!t.onboarded) { box.innerHTML = welcomeHTML(); bindWelcome(); return; }
   const s = t.summary;
-  let html = passwordSet ? "" : `<section class="empty-state pw-nudge"><h2>Ustaw hasło</h2>
+  if (!claudeState) { try { claudeState = await api("/api/claude"); } catch { /* shown in Profil */ } }
+  let html = claudeState && !claudeState.logged_in ? `<section class="empty-state pw-nudge claude-nudge"><h2>Połącz trenera z Claude</h2>
+    <p>Trener myśli dzięki Claude. Zaloguj się swoim kontem Claude (Pro lub Max) albo użyj klucza API – bez tego nie odpowie.</p>
+    <button id="go-claude">Połącz z Claude</button></section>` : "";
+  html += passwordSet ? "" : `<section class="empty-state pw-nudge"><h2>Ustaw hasło</h2>
     <p>Wtedy zalogujesz się na telefonie hasłem zamiast tokenu, a każde urządzenie pamięta logowanie przez rok.</p>
     <button class="ghost" id="go-password">Ustaw hasło w Profilu</button></section>`;
 
@@ -428,7 +432,8 @@ async function loadToday() {
   if (ring) requestAnimationFrame(() => requestAnimationFrame(() => (ring.style.strokeDashoffset = ring.dataset.offset)));
   const btn = $("#today-report");
   if (btn) btn.addEventListener("click", () => runAction(btn));
-  $("#go-password")?.addEventListener("click", () => { showTab("profile"); setTimeout(() => $("#pw-new").scrollIntoView({ block: "center" }), 300); });
+  $("#go-password")?.addEventListener("click", () => { showTab("profile"); showSub("security"); setTimeout(() => $("#pw-new").focus(), 300); });
+  $("#go-claude")?.addEventListener("click", openClaudeChoice);
   const go = $("#go-profile");
   if (go) go.addEventListener("click", () => showTab("profile"));
 }
@@ -959,7 +964,7 @@ document.addEventListener("click", (e) => {
 });
 
 // --- Profile sub-screens ---
-function showSub(name, push = true) {
+function showSub(name, push = true, then = null) {
   const sub = $(`#sub-${name}`);
   if (!sub) return;
   $("#profile-home").hidden = true;
@@ -968,7 +973,7 @@ function showSub(name, push = true) {
   $("#eyebrow").textContent = "";
   $("#back-btn").hidden = false;
   $("#tab-profile").scrollTop = 0;
-  if (name === "claude") loadClaude();
+  if (name === "claude") loadClaude().then(() => then && then());
   if (name === "tp") loadTP();
   if (name === "version") loadUpdate();
   if (push) history.pushState({ sub: name }, "");
@@ -979,51 +984,69 @@ function closeSub() {
   $("#back-btn").hidden = true;
   if (currentTab === "profile") $("#title").textContent = TITLES.profile;
 }
-document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-sub]"); if (b) showSub(b.dataset.sub); });
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-sub]");
+  if (!b) return;
+  if (b.dataset.sub === "claude" && claudeState && !claudeState.logged_in) { openClaudeChoice(); return; }
+  showSub(b.dataset.sub);
+});
 $("#back-btn").addEventListener("click", () => { if (history.state?.sub) history.back(); else closeSub(); });
 window.addEventListener("popstate", (e) => { if (e.state?.sub) showSub(e.state.sub, false); else closeSub(); });
 
 // --- Konto Claude: which account the coach thinks with; sign in from the phone ---
+let claudeState = null;  // last known: is the coach connected to Claude (own account or API key)?
+
 async function loadClaude(refresh = false) {
   const box = $("#claude-box");
   let c;
   try { c = await api(`/api/claude${refresh ? "?refresh=1" : ""}`); } catch (e) { box.innerHTML = `<p class="error">${esc(e.message)}</p>`; return; }
+  claudeState = c;
   const plan = c.plan ? ` (plan ${esc(String(c.plan).replace(/^./, (x) => x.toUpperCase()))})` : "";
-  setStatus("claude", c.via_api ? "Klucz API" : c.logged_in ? "Połączono" : "Niezalogowany", c.logged_in);
+  setStatus("claude", c.via_api ? "Klucz API" : c.logged_in ? "Połączono" : "Nie połączono", c.logged_in);
   if (c.via_api) {
     box.innerHTML = `<div class="connected"><p>Trener używa <strong>klucza API</strong> (…${esc(c.key_end)}), model ${esc(c.model_name)}</p></div>
-      <p class="muted small">Koszty idą na konto osoby, która dała Ci klucz. Gdy przestanie działać albo dostaniesz własny plan Claude,
-        usuń klucz i zaloguj się swoim kontem.</p>
-      <div class="row-btns"><button class="danger small-btn" id="cl-key-off">Usuń klucz API</button></div>`;
+      <p class="muted small">Płatność za użycie na koncie, do którego należy klucz (console.anthropic.com).</p>
+      <div class="row-btns"><button class="ghost" id="cl-change">Zmień sposób połączenia</button>
+      <button class="danger small-btn" id="cl-key-off">Usuń klucz API</button></div>`;
     $("#cl-key-off").addEventListener("click", (e) => confirmClick(e.currentTarget, "Na pewno usunąć klucz?", async () => {
       await api("/api/claude/apikey", { method: "DELETE" }); loadClaude(true);
     }));
-    return;
-  }
-  if (c.logged_in) {
-    box.innerHTML = `<div class="connected"><p>${c.email ? `Zalogowano jako <strong>${esc(c.email)}</strong>${plan}` : `Zalogowano${plan}`}</p></div>
+  } else if (c.logged_in) {
+    box.innerHTML = `<div class="connected"><p>${c.email ? `Zalogowano jako <strong>${esc(c.email)}</strong>${plan}` : `Zalogowano kontem Claude${plan}`}</p></div>
       <p class="muted small">${c.via_app ? "Konto dodane w aplikacji." : "Używane jest konto, którym zalogowano Claude Code na komputerze z trenerem."}</p>
-      <div class="row-btns"><button class="ghost" id="cl-switch">${c.via_app ? "Zaloguj inne konto" : "Zaloguj inne konto w aplikacji"}</button>
+      <div class="row-btns"><button class="ghost" id="cl-change">Zmień sposób połączenia</button>
       ${c.via_app ? '<button class="danger small-btn" id="cl-out">Wyloguj z aplikacji</button>' : ""}</div>`;
+    $("#cl-out")?.addEventListener("click", (e) => confirmClick(e.currentTarget, "Na pewno wylogować?", async () => {
+      await api("/api/claude/logout", { method: "POST" }); loadClaude(true);
+    }));
   } else {
-    box.innerHTML = `<p>Trener nie ma jeszcze konta Claude.</p><div class="row-btns"><button id="cl-switch">Zaloguj do Claude</button></div>`;
+    box.innerHTML = `<p><b>Trener nie jest jeszcze połączony z Claude</b> – bez tego nie odpowie na żadną wiadomość.</p>
+      <div class="row-btns"><button id="cl-change">Połącz z Claude</button></div>`;
   }
-  box.insertAdjacentHTML("beforeend", '<button type="button" class="linkish" id="cl-key">Mam klucz API od osoby, która udostępniła mi aplikację</button>');
-  $("#cl-key").addEventListener("click", claudeKeyForm);
-  $("#cl-switch").addEventListener("click", claudeLogin);
-  $("#cl-out")?.addEventListener("click", (e) => confirmClick(e.currentTarget, "Na pewno wylogować?", async () => {
-    await api("/api/claude/logout", { method: "POST" }); loadClaude(true);
-  }));
+  $("#cl-change").addEventListener("click", openClaudeChoice);
 }
 
-async function claudeLogin(e) {
-  const box = $("#claude-box"), btn = e.currentTarget;
-  btn.disabled = true; btn.textContent = "Przygotowuję logowanie…";
+// The choice: own Claude account (Pro/Max) or an API key.
+function openClaudeChoice() { $("#claude-sheet").showModal(); }
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-claude]");
+  if (b) {
+    $("#claude-sheet").close();
+    if (currentTab !== "profile") showTab("profile");
+    showSub("claude", true, b.dataset.claude === "account" ? claudeLogin : claudeKeyForm);
+  }
+  if (e.target.id === "claude-sheet") e.target.close();
+});
+
+async function claudeLogin() {
+  const box = $("#claude-box");
+  box.innerHTML = '<p class="muted">Przygotowuję logowanie do Claude…</p>';
   let url;
   try { url = (await api("/api/claude/login", { method: "POST" })).url; }
   catch (err) {
     if (err.message === "WINDOWS") { claudeTokenForm(); return; }
-    btn.disabled = false; btn.textContent = "Zaloguj do Claude"; flash(err.message, true); return;
+    box.innerHTML = `<p class="error">${esc(err.message)}</p><div class="row-btns"><button class="ghost" id="cl-retry">Spróbuj ponownie</button></div>`;
+    $("#cl-retry").addEventListener("click", openClaudeChoice); return;
   }
   box.innerHTML = `<ol class="steps-howto">
       <li><a href="${esc(url)}" target="_blank" rel="noopener">Otwórz stronę logowania Claude</a> i zaloguj się kontem z planem Pro lub Max (swoim, nie cudzym).</li>
@@ -1047,8 +1070,13 @@ async function claudeLogin(e) {
 // An API key given by the person who shared the app: the coach runs on their API account (paid per use).
 function claudeKeyForm() {
   const box = $("#claude-box");
-  box.innerHTML = `<p class="small">Wklej klucz API, który dostałeś (zaczyna się od <code>sk-ant-api</code>). Trener będzie działał
-      na koncie tej osoby, na modelu Sonnet. Nie udostępniaj klucza nikomu dalej.</p>
+  box.innerHTML = `<p class="small">Klucz API daje dostęp do Claude z płatnością za faktyczne użycie, bez planu Pro/Max.
+      Trener działa wtedy na modelu Sonnet.</p>
+    <ol class="steps-howto">
+      <li>Zaloguj się na <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>
+        (albo użyj klucza od osoby, która udostępniła Ci aplikację).</li>
+      <li><b>Billing</b>: doładuj konto. W <b>Limits</b> możesz ustawić miesięczny limit wydatków.</li>
+      <li><b>API Keys → Create Key</b>, skopiuj klucz (zaczyna się od <code>sk-ant-api</code>) i wklej poniżej.</li></ol>
     <form id="key-form" class="stack"><label for="api-key" class="sr-only">Klucz API</label>
       <input id="api-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-api…" required>
       <button type="submit">Zapisz klucz</button><button type="button" class="ghost" id="key-cancel">Anuluj</button>

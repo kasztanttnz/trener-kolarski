@@ -123,7 +123,7 @@
       <div class="panel"><div id="strava-box"></div></div>
     </section>
     <section class="subpage" id="sub-claude" data-title="Konto Claude" hidden>
-      <p class="muted">Trener myśli na planie Claude (Pro lub Max) osoby, która tu jest zalogowana. Każda instalacja używa własnego konta – nikt nie korzysta z Twojego limitu.</p>
+      <p class="muted">Trener myśli dzięki Claude: Twoim kontem Claude (Pro lub Max) albo kluczem API. Każda instalacja ma własne połączenie.</p>
       <div class="panel"><div id="claude-box"><p class="muted">Sprawdzam…</p></div></div>
     </section>
     <section class="subpage" id="sub-tp" data-title="TrainingPeaks" hidden>
@@ -184,6 +184,21 @@
     <button data-tab="profile"><svg class="ico"><use href="#i-profile"/></svg><i class="dot" hidden></i><span>Profil</span></button>
   </nav>
 </div>
+<dialog id="claude-sheet" class="sheet" aria-labelledby="claude-sheet-title">
+  <form method="dialog"><button class="sheet-close" aria-label="Zamknij">×</button></form>
+  <h2 id="claude-sheet-title" class="sheet-title">Połącz trenera z Claude</h2>
+  <p class="muted small">Wybierz, na czym ma działać Twój trener.</p>
+  <div class="choice-list">
+    <button class="choice" data-claude="account">
+      <span class="logo claude" aria-hidden="true">C</span>
+      <span><b>Zaloguj się kontem Claude</b><small>Twój plan Pro lub Max – bez dodatkowych opłat. Darmowy plan nie wystarczy.</small></span>
+    </button>
+    <button class="choice" data-claude="key">
+      <span class="logo key" aria-hidden="true">🔑</span>
+      <span><b>Użyj klucza API</b><small>Płatność za użycie z console.anthropic.com – Twój klucz albo od osoby, która udostępniła Ci aplikację.</small></span>
+    </button>
+  </div>
+</dialog>
 <dialog id="ride-sheet" class="sheet" aria-labelledby="ride-title">
   <form method="dialog"><button class="sheet-close" aria-label="Zamknij">×</button></form>
   <div id="ride-body"></div>

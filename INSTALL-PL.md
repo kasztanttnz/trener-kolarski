@@ -89,10 +89,11 @@ aplikacja robi kopię bazy w `data/backups`.
    a każde urządzenie pamięta logowanie przez rok. Token zostaje jako zapasowy klucz
    (hasło można też zresetować w terminalu: `uv run coach set-password`).
 2. Wypełnij krótką ankietę – trener się przywita i ułoży pierwszy tydzień.
-3. Profil → **Konto Claude** → „Zaloguj do Claude”: otwórz link, zaloguj się **swoim** kontem Pro/Max i wklej kod.
-   Trener używa wyłącznie tego konta.
-   Jeśli dostałeś **klucz API** od osoby, która udostępniła Ci aplikację: Profil → Konto Claude → „Mam klucz API…” i wklej go
-   (wtedy własny plan Claude nie jest potrzebny).
+3. Profil → **Konto Claude** – wybierz w okienku:
+   - **Zaloguj się kontem Claude** (plan Pro lub Max): otwórz link, zaloguj się **swoim** kontem i wklej kod
+     (Windows: token z `claude setup-token`),
+   - **Użyj klucza API** (płatność za użycie): klucz z console.anthropic.com albo od osoby, która udostępniła Ci aplikację.
+   Bez tego trener nie odpowiada.
 4. Profil → połącz **Garmin** (e-mail, hasło, kod) i **Stravę** (instrukcja na ekranie; w polu
    „Authorization Callback Domain” wpisz adres swojej aplikacji, np. `trener.twojadomena.pl`).
 5. Opcjonalnie: Profil → **TrainingPeaks** – trener zobaczy kalendarz i bibliotekę treningów (instrukcja na ekranie).

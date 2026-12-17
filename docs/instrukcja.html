@@ -85,15 +85,15 @@ td:first-child { width: 30%; font-weight: 600; }
     <ul>
       <li><b>Komputer z macOS albo Windows 10/11</b>, który może zostać włączony i podłączony do prądu – trener działa, dopóki komputer nie śpi.</li>
       <li><b>iPhone'a</b> z iOS 16.4 lub nowszym.</li>
-      <li><b>Plan Claude Pro lub Max</b> na Twoim koncie – <b>chyba że</b> dostałeś zip od osoby, która udostępnia Ci aplikację (wtedy trener działa na jej dostępie). Darmowy plan nie wystarczy.</li>
+      <li><b>Dostęp do Claude</b>: Twoje konto z planem <b>Pro lub Max</b> albo <b>klucz API</b> (Twój z console.anthropic.com lub od osoby, która udostępnia Ci aplikację). Darmowy plan nie wystarczy.</li>
       <li>Konto <b>Garmin Connect</b> i/lub <b>Strava</b>. Opcjonalnie TrainingPeaks.</li>
-      <li><b>Plik zip</b> od osoby, która udostępnia Ci aplikację – albo stronę <b>github.com/kasztanttnz/trener-kolarski</b>.</li>
+      <li>Stronę <b>github.com/kasztanttnz/trener-kolarski</b> (albo plik zip od osoby, która udostępnia Ci aplikację).</li>
     </ul>
   </div>
 
   <div class="map">
     <div><span>1</span>Pobierz i rozpakuj</div>
-    <div><span>5</span>Konto Claude</div>
+    <div><span>5</span>Połączenie z Claude</div>
     <div><span>2</span>Uruchom instalator</div>
     <div><span>6</span>Garmin, Strava, TrainingPeaks</div>
     <div><span>3</span>Komputer nie może zasypiać</div>
@@ -106,7 +106,7 @@ td:first-child { width: 30%; font-weight: 600; }
 <section class="part">
   <div class="part-head"><span class="n">1</span><h2>Pobierz i rozpakuj</h2><span class="where">komputer</span></div>
   <ol class="steps">
-    <li><b>Dostałeś plik zip od osoby, która udostępnia Ci aplikację?</b> Użyj go – trener będzie od razu podłączony i nie potrzebujesz własnego planu Claude. W przeciwnym razie pobierz aplikację z <a href="https://github.com/kasztanttnz/trener-kolarski">github.com/kasztanttnz/trener-kolarski</a> → zielony przycisk <span class="ui">Code</span> → <span class="ui">Download ZIP</span>.</li>
+    <li>Pobierz aplikację: <a href="https://github.com/kasztanttnz/trener-kolarski">github.com/kasztanttnz/trener-kolarski</a> → zielony przycisk <span class="ui">Code</span> → <span class="ui">Download ZIP</span> (albo użyj pliku zip, który dostałeś).</li>
     <li>Rozpakuj go: <span class="tag">macOS</span> kliknij dwukrotnie; <span class="tag win">Windows</span> prawy przycisk →
       <span class="ui">Wyodrębnij wszystko</span> → <span class="ui">Wyodrębnij</span>.</li>
     <li>W rozpakowanym folderze są dwa instalatory: <b>Zainstaluj trenera (Mac)</b> i <b>Zainstaluj trenera (Windows)</b>.
@@ -158,33 +158,34 @@ td:first-child { width: 30%; font-weight: 600; }
     <li>W aplikacji, którą otworzył instalator: <b>Profil → Hasło i urządzenia</b> → ustaw hasło (min. 8 znaków).
       Każde urządzenie pamięta logowanie przez rok.</li>
     <li>Wypełnij krótką ankietę powitalną (imię, FTP, waga, czas na trening, cele). Trener ułoży z niej profil i pierwszy tydzień,
-      gdy tylko podłączysz konto Claude.</li>
+      gdy tylko połączysz go z Claude (część 5).</li>
   </ol>
 </section>
 
 <section class="part">
-  <div class="part-head"><span class="n">5</span><h2>Konto Claude – trener na Twoim planie</h2><span class="where">aplikacja</span></div>
-  <div class="ok"><b>Instalowałeś z pliku zip od osoby, która udostępniła Ci aplikację?</b>
-    Trener jest już podłączony – instalator napisał „Trener podłączony”, a w <b>Profil → Konto Claude</b> widać
-    <span class="ui">Trener używa klucza API</span>. <b>Pomiń tę część.</b>
-    Gdy ta osoba wyłączy dostęp, trener napisze o tym na czacie. Wtedy: <span class="ui">Usuń klucz API</span> → zaloguj się swoim planem, jak niżej.
-    (Jeśli dostałeś sam klucz zamiast zipa: Profil → Konto Claude → <span class="ui">Mam klucz API od osoby, która udostępniła mi aplikację</span>.)</div>
-  <table class="plans">
-    <tr><th>Plan Claude</th><th>Czy trener zadziała?</th></tr>
-    <tr><td>Free (darmowy)</td><td><b>Nie.</b> Trener działa przez Claude Code, który wymaga płatnego planu.</td></tr>
-    <tr><td>Pro</td><td><b>Tak.</b> Na typowy dzień wystarcza. Przy bardzo długich rozmowach można dojść do limitu na kilka godzin.</td></tr>
-    <tr><td>Max</td><td><b>Tak</b>, z dużym zapasem.</td></tr>
-  </table>
+  <div class="part-head"><span class="n">5</span><h2>Połączenie z Claude</h2><span class="where">aplikacja</span></div>
+  <p>Trener myśli dzięki Claude i <b>bez połączenia nie odpowie</b> – aplikacja przypomina o tym na ekranie Dzisiaj.
+    Stuknij <b>Profil → Konto Claude</b> (albo <span class="ui">Połącz z Claude</span> na ekranie Dzisiaj). Pojawi się okienko z dwiema opcjami:</p>
+  <h3 class="sub">Opcja A: <span class="ui">Zaloguj się kontem Claude</span></h3>
+  <p>Dla osób z planem <b>Pro lub Max</b> – bez dodatkowych opłat. Darmowy plan Claude nie wystarczy.</p>
   <div class="os"><span class="tag">macOS</span>
-    <p><b>Profil → Konto Claude → <span class="ui">Zaloguj do Claude</span></b> → <span class="ui">Otwórz stronę logowania Claude</span> →
-      zaloguj się <b>swoim</b> kontem → skopiuj pokazany kod → wklej w aplikacji → <span class="ui">Zapisz konto</span>.</p></div>
+    <p><span class="ui">Otwórz stronę logowania Claude</span> → zaloguj się <b>swoim</b> kontem → skopiuj pokazany kod → wklej w aplikacji →
+      <span class="ui">Zapisz konto</span>.</p></div>
   <div class="os win"><span class="tag">Windows</span>
-    <p>Otwórz <b>PowerShell</b> (Start → wpisz „PowerShell”) i wpisz <code>claude setup-token</code>. Zaloguj się w przeglądarce
-      <b>swoim</b> kontem. PowerShell wypisze długi token zaczynający się od <code>sk-ant-oat</code> – skopiuj go.
-      W aplikacji: <b>Profil → Konto Claude → <span class="ui">Zaloguj do Claude</span></b> → wklej token → <span class="ui">Zapisz konto</span>.</p></div>
-  <p>Zobaczysz <span class="ui">Zalogowano jako …</span> z nazwą planu. Trener korzysta tylko z tego konta – nikt inny nie używa Twojego limitu.</p>
-  <div class="note"><b>Ile to zużywa?</b> Typowy dzień (raport poranny, analiza jazdy, kilka wiadomości) to kilkaset tysięcy tokenów,
-    głównie tańszego ponownego czytania. Gdy limit się skończy, trener napisze o tym i odpowie po odnowieniu.</div>
+    <p>Aplikacja poprosi o token. Otwórz <b>PowerShell</b> (Start → „PowerShell”), wpisz <code>claude setup-token</code>, zaloguj się w przeglądarce
+      <b>swoim</b> kontem, skopiuj wypisany token (zaczyna się od <code>sk-ant-oat</code>) → wklej w aplikacji → <span class="ui">Zapisz konto</span>.</p></div>
+  <h3 class="sub">Opcja B: <span class="ui">Użyj klucza API</span></h3>
+  <p>Płatność za faktyczne użycie, bez planu Pro/Max. Trener działa wtedy na modelu Sonnet.</p>
+  <ol class="steps">
+    <li><b>Masz klucz od osoby, która udostępniła Ci aplikację?</b> Wklej go i kliknij <span class="ui">Zapisz klucz</span>. Gotowe. Nie przekazuj go dalej.</li>
+    <li><b>Własny klucz:</b> zaloguj się na <a href="https://console.anthropic.com">console.anthropic.com</a> → <b>Billing</b>: doładuj konto →
+      <b>Limits</b>: ustaw miesięczny limit wydatków → <b>API Keys → Create Key</b> → skopiuj klucz (zaczyna się od <code>sk-ant-api</code>) →
+      wklej w aplikacji → <span class="ui">Zapisz klucz</span>.</li>
+  </ol>
+  <p>Aplikacja sprawdzi klucz przed zapisaniem. Potem zobaczysz <span class="ui">Trener używa klucza API</span> albo
+    <span class="ui">Zalogowano jako …</span>. Sposób połączenia zmienisz w każdej chwili: Profil → Konto Claude → <span class="ui">Zmień sposób połączenia</span>.</p>
+  <div class="note"><b>Ile to zużywa?</b> Typowy dzień (raport poranny, analiza jazdy, kilka wiadomości) to kilkaset tysięcy tokenów, głównie tańszego
+    ponownego czytania. Na planie Pro zwykle wystarcza; przy kluczu API płacisz tylko za to, co trener faktycznie zużyje.</div>
 </section>
 
 <section class="part">
@@ -231,8 +232,8 @@ td:first-child { width: 30%; font-weight: 600; }
     <tr><th>Problem</th><th>Co zrobić</th></tr>
     <tr><td>Aplikacja na telefonie się nie otwiera</td><td>Czy komputer jest włączony, nie śpi i Tailscale jest zalogowany?
       Jeśli tak – <b>uruchom instalator ponownie</b> (część 2). Naprawia usługę i adres.</td></tr>
-    <tr><td>„Dostęp przez klucz API wygasł”</td><td>Osoba, która udostępniła Ci aplikację, wyłączyła dostęp. Profil → Konto Claude →
-      <span class="ui">Usuń klucz API</span> → zaloguj się swoim planem Pro lub Max (część 5). Czat, plan i dane zostają.</td></tr>
+    <tr><td>„Klucz API przestał działać”</td><td>Klucz został usunięty lub wyłączony. Profil → Konto Claude → <span class="ui">Zmień sposób połączenia</span> →
+      nowy klucz albo logowanie kontem Claude (część 5). Czat, plan i dane zostają.</td></tr>
     <tr><td>Trener nie odpowiada / błąd Claude</td><td>Profil → Konto Claude: czy jesteś zalogowany? Jeśli pisze o limicie – poczekaj na odnowienie planu.</td></tr>
     <tr><td>Brak danych z Garmina</td><td>Profil → Garmin Connect → Rozłącz i połącz ponownie.</td></tr>
     <tr><td>Nie przychodzą powiadomienia</td><td>Aplikacja otwierana z ikony, nie z Safari? iOS 16.4+? Ustawienia iPhone'a → Powiadomienia → Trener: włączone?</td></tr>
