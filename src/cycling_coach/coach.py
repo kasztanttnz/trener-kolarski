@@ -477,6 +477,19 @@ TOOLS = [
 
 # --- running the coach -------------------------------------------------------------------
 
+def _feature_notes() -> str:
+    """Extra rules for features this install is trying out (developer mode); kept out of the cached prompt."""
+    from . import devmode  # devmode imports coach
+    flags = devmode.flags()
+    notes = []
+    if flags.get("outdoor_steps"):
+        notes.append("Outdoor rides are structured too: the athlete rides them by the numbers (power/HR on the Edge). "
+                     "Always pass `steps` to save_plan for outdoor sessions (warm-up, Z2 blocks, efforts, cool-down), "
+                     "so the app draws them like trainer workouts. Planned outdoor sessions without steps: add them "
+                     "(save_plan again with the same text) when you touch the plan.")
+    return ("\n\n## Extra rules\n" + "\n".join(f"- {n}" for n in notes)) if notes else ""
+
+
 def _system() -> list[dict[str, Any]]:
     static = (
         STATIC_PROMPT
@@ -504,6 +517,7 @@ def _system() -> list[dict[str, Any]]:
         f"TrainingPeaks: {'connected' if trainingpeaks.connected() else 'not connected'}.\n"
         + sync.for_coach()
         + f"\n\n## Today summary saved: {'yes' if db.get_today_summary(today.isoformat()) else 'no'}"
+        + _feature_notes()
     )
     return [
         {"type": "text", "text": static, "cache_control": {"type": "ephemeral", "ttl": "1h"}},

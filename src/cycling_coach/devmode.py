@@ -53,6 +53,8 @@ def lock() -> None:
 FEATURES: dict[str, tuple[str, str]] = {
     "dark_mode": ("Tryb ciemny", "Ustawienia → Wygląd: jasny, ciemny albo jak w systemie telefonu."),
     "plan_conditions": ("Warunki w planie", "Plan → szczegóły treningu: zdania „Jeśli…” w osobnych polach; spełnione zwijają się do ✓."),
+    "plan_done": ("Zrobione w planie", "Plan pokazuje też miniony tydzień; dni z jazdą mają ✓ i są zwinięte."),
+    "outdoor_steps": ("Wykres dla jazd na zewnątrz", "Trener zapisuje treningi na zewnątrz jako kroki (moc/tętno), więc mają wykres jak trenażer."),
 }
 RELEASED: set[str] = set()
 

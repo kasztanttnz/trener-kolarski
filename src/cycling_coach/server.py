@@ -276,7 +276,11 @@ def action(action: str) -> dict[str, str]:
 def plans() -> list[dict[str, Any]]:
     today = date.today()
     ftp = db.get_kv("ftp")
-    return [{**p, "ftp": float(ftp) if ftp else None} for p in db.get_plans(today.isoformat(), (today + timedelta(days=13)).isoformat())]
+    if not devmode.flags().get("plan_done"):
+        return [{**p, "ftp": float(ftp) if ftp else None} for p in db.get_plans(today.isoformat(), (today + timedelta(days=13)).isoformat())]
+    start = today - timedelta(days=today.weekday())  # this week's Monday, so finished days show with a ✓
+    return [{**p, "ftp": float(ftp) if ftp else None, "done": _ride_on(p["date"]) if p["date"] <= today.isoformat() else None}
+            for p in db.get_plans(start.isoformat(), (today + timedelta(days=13)).isoformat())]
 
 
 @app.get("/api/today", dependencies=[Depends(require_token)])
@@ -731,13 +735,17 @@ def devices() -> dict[str, int]:
 # --- finished rides: power chart + "all done for today" -------------------------------------------
 
 def _ride_done_today(today: str) -> dict[str, Any] | None:
-    """Today's bike ride from the synced activities (Garmin first, Strava only without Garmin)."""
+    return _ride_on(today)
+
+
+def _ride_on(day: str) -> dict[str, Any] | None:
+    """The bike ride of a day from the synced activities (Garmin first, Strava only without Garmin)."""
     snap = sync.latest() or {}
     acts = snap.get("garmin_activities") or snap.get("strava_activities") or []
     for a in acts:
         start = str(a.get("start") or "")
         kind = str(a.get("type") or "").lower()
-        if start.startswith(today) and any(k in kind for k in ("cycl", "ride", "bik")):
+        if start.startswith(day) and any(k in kind for k in ("cycl", "ride", "bik")):
             return a
     return None
 

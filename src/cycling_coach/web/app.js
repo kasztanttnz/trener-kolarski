@@ -991,22 +991,30 @@ async function loadPlans() {
   const box = $("#plans");
   const plans = await api("/api/plans");
   if (!plans.length) { box.innerHTML = '<p class="muted">Plan jest pusty. Napisz na czacie: „Ułóż plan na ten tydzień”.</p>'; return; }
-  const today = localISO();
-  box.innerHTML = plans.map((p) => {
+  const today = localISO(), showDone = feature("plan_done");
+  const dayHTML = (p) => {
     const d = new Date(p.date + "T12:00:00");
     const total = workoutTotal(p);
     const chart = workoutViz(p, "chart");
-    return `<details class="plan-day ${p.date === today ? "today" : ""}">
+    const rest = !((p.details ? JSON.parse(p.details) : {}).planned_tss > 0) && !total;
+    const done = showDone && p.done, missed = showDone && !p.done && p.date < today && !rest;
+    const mark = done ? `<div class="plan-done"><span class="tick" aria-hidden="true">✓</span>Zrobione${p.done.name ? ` · ${esc(p.done.name)}` : ""}</div>`
+      : missed ? `<div class="plan-missed">Bez jazdy</div>` : "";
+    return `<details class="plan-day ${p.date === today ? "today" : ""} ${done ? "done" : ""} ${missed ? "missed" : ""}">
       <summary>
-        <div class="plan-date"><div class="d">${d.getDate()}</div><div class="w">${esc(d.toLocaleDateString("pl-PL", { weekday: "short" }))}</div></div>
+        <div class="plan-date">${done ? `<span class="plan-tick" aria-label="Zrobione">✓</span>` : ""}<div class="d">${d.getDate()}</div><div class="w">${esc(d.toLocaleDateString("pl-PL", { weekday: "short" }))}</div></div>
         <div class="plan-body"><div class="title">${esc(p.title)}</div>
-          ${total ? `<div class="plan-meta">${dur(total)}</div>` : ""}${planBadges(p)}${chart}</div>
+          ${mark}${total ? `<div class="plan-meta">${dur(total)}</div>` : ""}${done ? "" : planBadges(p) + chart}</div>
         <span class="chev" aria-hidden="true"></span>
       </summary>
       <div class="plan-detail">${chart ? `<h4>Przebieg treningu</h4>${workoutViz(p, "details")}` : ""}
         <h4>Opis trenera</h4>${planDescHTML(p)}</div>
     </details>`;
-  }).join("");
+  };
+  const past = plans.filter((p) => p.date < today), next = plans.filter((p) => p.date >= today);
+  const doneN = past.filter((p) => p.done).length;
+  box.innerHTML = (past.length ? `<details class="plan-past"><summary><span>Wcześniej w tym tygodniu</span><em>${doneN ? `✓ ${doneN} ${doneN === 1 ? "jazda" : doneN < 5 ? "jazdy" : "jazd"}` : ""}</em><span class="chev" aria-hidden="true"></span></summary>${past.map(dayHTML).join("")}</details>` : "")
+    + next.map(dayHTML).join("");
 }
 
 async function loadProfile() {

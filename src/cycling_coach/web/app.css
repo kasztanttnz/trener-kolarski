@@ -651,3 +651,18 @@ details.cond.met .cond-mark { background: transparent; color: var(--green); widt
 details.cond.met .cond-text b { font-weight: 500; color: var(--muted); }
 details.cond.met:not([open]) .cond-teaser { display: none; }
 details.cond.met[open] { opacity: 1; }
+
+/* Plan: finished days get a ✓ and fold; earlier days of the week sit in one folded group */
+.plan-done { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--green); margin-top: 2px; }
+.plan-done .tick { display: none; }
+.plan-missed { font-size: 14px; color: var(--muted); margin-top: 2px; }
+details.plan-day.done .title, details.plan-day.missed .title { color: var(--muted); font-weight: 600; }
+details.plan-day.missed { opacity: .75; }
+details.plan-day .plan-date { position: relative; }
+.plan-tick { position: absolute; top: -6px; right: -8px; width: 20px; height: 20px; border-radius: 50%; background: var(--green); color: #fff; font-size: 12px; font-weight: 800; display: grid; place-items: center; border: 2px solid var(--paper); }
+details.plan-past { border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+details.plan-past > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 12px 0; cursor: pointer; font-weight: 600; color: var(--muted); font-size: 15px; min-height: 0; }
+details.plan-past > summary::-webkit-details-marker { display: none; }
+details.plan-past > summary em { font-style: normal; color: var(--green); margin-left: auto; }
+details.plan-past > summary .chev { margin: 0 4px 4px; }
+details.plan-past[open] > summary > .chev { transform: rotate(225deg); margin: 6px 4px 0; }
