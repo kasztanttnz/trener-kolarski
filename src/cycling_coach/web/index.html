@@ -109,6 +109,7 @@
         <ul class="menu">
           <li><button data-sub="garmin"><span class="logo garmin" aria-hidden="true">G</span><span class="m-t">Garmin Connect</span><span class="m-s" id="st-garmin"></span><span class="chev-r" aria-hidden="true"></span></button></li>
           <li><button data-sub="strava"><span class="logo strava" aria-hidden="true">S</span><span class="m-t">Strava</span><span class="m-s" id="st-strava"></span><span class="chev-r" aria-hidden="true"></span></button></li>
+          <li id="li-wahoo" hidden><button data-sub="wahoo"><span class="logo wahoo" aria-hidden="true">W</span><span class="m-t">Wahoo</span><span class="m-s" id="st-wahoo"></span><span class="chev-r" aria-hidden="true"></span></button></li>
           <li><button data-sub="claude"><span class="logo claude" aria-hidden="true">C</span><span class="m-t">Konto Claude</span><span class="m-s" id="st-claude"></span><span class="chev-r" aria-hidden="true"></span></button></li>
           <li><button data-sub="tp"><span class="logo tp" aria-hidden="true">TP</span><span class="m-t">TrainingPeaks</span><span class="m-s" id="st-tp"></span><span class="chev-r" aria-hidden="true"></span></button></li>
         </ul>
@@ -138,6 +139,10 @@
     <section class="subpage" id="sub-strava" data-parent="settings" data-title="Strava" hidden>
       <p class="muted">Treningi z mocą i tętnem. Przydaje się, gdy nie masz Garmina albo część jazd jest tylko na Stravie.</p>
       <div class="panel"><div id="strava-box"></div></div>
+    </section>
+    <section class="subpage" id="sub-wahoo" data-parent="settings" data-title="Wahoo" hidden>
+      <p class="muted">Jazdy z licznika ELEMNT, trenażera KICKR i aplikacji Wahoo: czas, dystans, moc, NP, tętno i TSS. Przydaje się, gdy nie jeździsz z Garminem.</p>
+      <div class="panel"><div id="wahoo-box"></div></div>
     </section>
     <section class="subpage" id="sub-claude" data-parent="settings" data-title="Konto Claude" hidden>
       <p class="muted">Trener myśli dzięki Claude: Twoim kontem Claude (Pro lub Max) albo kluczem API. Każda instalacja ma własne połączenie.</p>

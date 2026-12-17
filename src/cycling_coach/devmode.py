@@ -59,6 +59,7 @@ FEATURES: dict[str, tuple[str, str]] = {
     "center_popups": ("Okienka na środku", "Dzisiaj → HRV, tętno, sen, obciążenie, status: szczegóły otwierają się na środku ekranu, nie od dołu."),
     "vo2max_detail": ("VO2max: wykres i opis", "Dzisiaj → kafelek VO2max otwiera wykres (2 tygodnie / miesiąc / 3 miesiące) i wyjaśnienie. Status treningowy zajmuje pół szerokości."),
     "voice_input": ("Mówienie zamiast pisania", "Czat i notatki: przycisk mikrofonu – nagrywasz, a tekst pojawia się w polu wiadomości (rozpoznawanie mowy na tym Macu)."),
+    "wahoo": ("Połączenie z Wahoo", "Ustawienia → Połączenia → Wahoo: jazdy z licznika ELEMNT / trenażera KICKR (moc, tętno, TSS)."),
 }
 RELEASED: set[str] = set()
 

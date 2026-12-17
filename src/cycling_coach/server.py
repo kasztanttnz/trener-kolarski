@@ -22,7 +22,7 @@ from pydantic import BaseModel
 
 from garminconnect import GarminConnectAuthenticationError, GarminConnectTooManyRequestsError
 
-from . import auth, badges, checkin, claude_code, coach, db, devmode, garmin, jobs, push, rides, strava, sync, trainingpeaks, updates, voice
+from . import auth, badges, checkin, claude_code, coach, db, devmode, garmin, jobs, push, rides, strava, sync, trainingpeaks, updates, voice, wahoo
 from .config import settings
 
 log = logging.getLogger(__name__)
@@ -390,6 +390,8 @@ def connections(request: Request) -> dict[str, Any]:
         "garmin": {"connected": garmin.connected(), "name": db.get_kv("garmin_name", "")},
         "strava": {"configured": strava.configured(), "connected": strava.connected(), "name": strava.account_name(),
                    "client_id": cid, "callback_domain": request.url.hostname},
+        "wahoo": {"configured": wahoo.configured(), "connected": wahoo.connected(), "name": wahoo.account_name(),
+                  "client_id": wahoo.credentials()[0], "redirect_uri": _wahoo_redirect_uri(request)},
         "sync": sync.latest(),
         "history": sync.recent_history(10),
     }
@@ -484,6 +486,60 @@ def strava_callback(state: str = "", code: str = "", scope: str = "", error: str
 @app.post("/api/strava/disconnect", dependencies=[Depends(require_token)])
 def strava_disconnect() -> dict[str, str]:
     strava.disconnect()
+    sync.run_in_background()
+    return {"ok": "disconnected"}
+
+
+# --- Wahoo (wahoo feature, developer mode) ---------------------------------------------------------
+
+def _wahoo_redirect_uri(request: Request) -> str:
+    base = str(request.base_url).rstrip("/")
+    if request.url.hostname not in ("localhost", "127.0.0.1"):  # behind Tailscale Funnel the app is reached over https
+        base = base.replace("http://", "https://", 1)
+    return base + "/wahoo/callback"
+
+
+def _wahoo_on() -> None:
+    if not devmode.flags().get("wahoo"):
+        raise HTTPException(404, "not found")
+
+
+@app.post("/api/wahoo/app", dependencies=[Depends(require_token)])
+def wahoo_app(body: StravaAppIn) -> dict[str, str]:
+    _wahoo_on()
+    if len(body.client_id.strip()) < 10 or len(body.client_secret.strip()) < 10:
+        raise HTTPException(400, "Sprawdź Client ID i Client Secret (oba to długie ciągi znaków).")
+    wahoo.save_credentials(body.client_id, body.client_secret)
+    return {"ok": "saved"}
+
+
+@app.get("/api/wahoo/authorize", dependencies=[Depends(require_token)])
+def wahoo_authorize(request: Request) -> dict[str, str]:
+    _wahoo_on()
+    if not wahoo.configured():
+        raise HTTPException(400, "Najpierw wpisz Client ID i Client Secret aplikacji Wahoo.")
+    return {"url": wahoo.authorize_url(_wahoo_redirect_uri(request))}
+
+
+@app.get("/wahoo/callback")
+def wahoo_callback(state: str = "", code: str = "", error: str = "") -> RedirectResponse:
+    """Wahoo sends the browser back here; the one-time state guards it."""
+    redirect_uri = wahoo.check_state(state)
+    if not redirect_uri:
+        return RedirectResponse("/#tab=profile&wahoo=error&msg=" + quote("Link logowania wygasł - spróbuj jeszcze raz."))
+    if error or not code:
+        return RedirectResponse("/#tab=profile&wahoo=error&msg=" + quote("Anulowano połączenie z Wahoo."))
+    try:
+        wahoo.exchange_code(code, redirect_uri)
+    except Exception as exc:
+        return RedirectResponse("/#tab=profile&wahoo=error&msg=" + quote(str(exc)[:200]))
+    sync.run_in_background()
+    return RedirectResponse("/#tab=profile&wahoo=ok")
+
+
+@app.post("/api/wahoo/disconnect", dependencies=[Depends(require_token)])
+def wahoo_disconnect() -> dict[str, str]:
+    wahoo.disconnect()
     sync.run_in_background()
     return {"ok": "disconnected"}
 
@@ -766,7 +822,7 @@ def _ride_done_today(today: str) -> dict[str, Any] | None:
 def _ride_on(day: str) -> dict[str, Any] | None:
     """The bike ride of a day from the synced activities (Garmin first, Strava only without Garmin)."""
     snap = sync.latest() or {}
-    acts = snap.get("garmin_activities") or snap.get("strava_activities") or []
+    acts = snap.get("garmin_activities") or snap.get("strava_activities") or snap.get("wahoo_activities") or []
     for a in acts:
         start = str(a.get("start") or "")
         kind = str(a.get("type") or "").lower()
@@ -797,7 +853,8 @@ def ride_history() -> list[dict[str, Any]]:
         raise HTTPException(404, "not found")
     if time.time() - _history_cache["t"] > 600:
         try:
-            rides_ = sync._garmin_activities(30) if garmin.connected() else sync._strava_activities(30) if strava.connected() else []
+            rides_ = (sync._garmin_activities(30) if garmin.connected() else sync._strava_activities(30) if strava.connected()
+                      else wahoo.latest_activities(15) if wahoo.connected() else [])
             _history_cache.update(t=time.time(), rides=rides_)
         except Exception:
             log.exception("ride history fetch failed")

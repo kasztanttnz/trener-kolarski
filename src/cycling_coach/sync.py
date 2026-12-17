@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from . import db, garmin, strava
+from . import wahoo, db, garmin, strava
 from .config import settings
 
 log = logging.getLogger(__name__)
@@ -215,6 +215,12 @@ def run() -> dict[str, Any]:
             except Exception as exc:
                 log.warning("Strava sync failed: %s", exc)
                 snap["errors"]["strava"] = str(exc)[:300]
+        if wahoo.connected():
+            try:
+                snap["wahoo_activities"] = wahoo.latest_activities()
+            except Exception as exc:
+                log.warning("Wahoo sync failed: %s", exc)
+                snap["errors"]["wahoo"] = str(exc)[:300]
         db.set_kv("sync", json.dumps(snap, ensure_ascii=False, default=str))
         return snap
 
@@ -236,7 +242,7 @@ def for_coach() -> str:
     lines = [f"Synced {s['synced']}."]
     if s.get("health"):
         lines.append("Garmin health today: " + json.dumps(s["health"], ensure_ascii=False))
-    acts = (s.get("garmin_activities") or []) + (s.get("strava_activities") or [])
+    acts = (s.get("garmin_activities") or []) + (s.get("strava_activities") or []) + (s.get("wahoo_activities") or [])
     for a in acts[:8]:
         lines.append("- " + json.dumps(a, ensure_ascii=False))
     for src, err in (s.get("errors") or {}).items():

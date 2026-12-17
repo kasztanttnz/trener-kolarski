@@ -273,6 +273,7 @@ button.round.ghost { box-shadow: none; background: var(--paper); color: var(--mu
 .logo { width: 40px; height: 40px; border-radius: 12px; display: grid; place-content: center; font: 800 18px var(--display); color: #fff; flex: none; }
 .logo.garmin { background: #15212C; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
 .logo.strava { background: #F05222; }
+.logo.wahoo { background: #1A1A1A; }
 .connected { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .connected p { margin: 0; font-weight: 600; color: var(--green); }
 .stack { display: flex; flex-direction: column; gap: 6px; }
@@ -709,3 +710,5 @@ button.vo2-tile .chev-r { position: absolute; right: 14px; top: 50%; margin-top:
 @keyframes mic-pulse { 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { #mic-btn .ico { animation: none !important; } }
 .mic-msg { margin: 0 6px 6px; font-size: 14px; color: var(--muted); }
+
+.steps code { overflow-wrap: anywhere; word-break: break-all; }

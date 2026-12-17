@@ -19,6 +19,8 @@ async function loadFeatures() {
   applyTheme();
   const li = document.getElementById("li-theme");
   if (li) li.hidden = !feature("dark_mode");
+  const lw = document.getElementById("li-wahoo");
+  if (lw) lw.hidden = !feature("wahoo");
 }
 
 // --- appearance: light / dark / like the phone (per device) ---
@@ -1221,6 +1223,7 @@ async function loadConnections() {
     stravaKeysForm(st);
   }
 
+  if (c.wahoo) renderWahoo(c.wahoo);
   setStatus("garmin", g.connected ? "Połączono" : "Niepołączony", g.connected);
   setStatus("strava", st.connected ? "Połączono" : "Niepołączona", st.connected);
   api("/api/dev").then((d) => setStatus("dev", d.enabled ? "Włączony" : "", d.enabled)).catch(() => {});
@@ -1302,7 +1305,7 @@ function historyRide(a) {
   $("#history-body").innerHTML = `<button class="linkish hist-back" data-hist-back><span class="chev-l" aria-hidden="true"></span>Historia</button>
     <p class="muted small">${esc(rideWhen(a, true))}</p><h2 id="history-title" class="sheet-title">${esc(a.name || "Trening")}</h2>
     <div class="act-stats">${stat(a.min, "min", "czas")}${stat(a.km, "km", "dystans")}${stat(a.np_w || a.avg_w, "W", a.np_w ? "NP" : "średnio")}${stat(a.avg_hr, "bpm", "tętno")}${stat(a.tss, "", "TSS")}</div>
-    <h3>Moc i strefy</h3><div class="ride-chart" data-ride="${esc(a.source)}:${esc(a.id)}"><p class="muted small">Wczytuję wykres…</p></div>
+    ${a.source === "wahoo" ? "" : `<h3>Moc i strefy</h3><div class="ride-chart" data-ride="${esc(a.source)}:${esc(a.id)}"><p class="muted small">Wczytuję wykres…</p></div>`}
     <h3>Podsumowanie trenera</h3>${a.summary
       ? `<div class="prose hist-summary">${md(short)}</div>${short.length < a.summary.length ? `<details class="more"><summary>Całe podsumowanie</summary><div class="prose">${md(a.summary.slice(short.length))}</div></details>` : ""}`
       : '<p class="muted">Trener nie opisał tej jazdy na czacie.</p>'}`;
@@ -1630,6 +1633,52 @@ function stravaKeysForm(st) {
   });
 }
 
+// --- Wahoo (wahoo feature): own Wahoo developer app, like Strava ---
+function renderWahoo(w) {
+  const box = $("#wahoo-box");
+  setStatus("wahoo", w.connected ? "Połączono" : "Niepołączony", w.connected);
+  if (w.connected) {
+    box.innerHTML = `<div class="connected"><p>Połączono${w.name ? ` jako ${esc(w.name)}` : ""}</p>
+      <button class="danger small-btn" id="wahoo-off">Rozłącz</button></div>`;
+    $("#wahoo-off").addEventListener("click", (e) => confirmClick(e.target, "Na pewno rozłączyć?", async () => {
+      await api("/api/wahoo/disconnect", { method: "POST" }); loadConnections();
+    }));
+  } else if (w.configured) {
+    box.innerHTML = `<div class="row-btns"><button id="wahoo-on">Połącz z Wahoo</button>
+      <button class="ghost" id="wahoo-keys">Zmień klucze</button></div><p class="error" id="w-err" hidden></p>`;
+    $("#wahoo-on").addEventListener("click", async () => {
+      try { goToStrava((await api("/api/wahoo/authorize")).url); }
+      catch (e) { $("#w-err").textContent = e.message; $("#w-err").hidden = false; }
+    });
+    $("#wahoo-keys").addEventListener("click", () => wahooKeysForm(w));
+  } else wahooKeysForm(w);
+}
+function wahooKeysForm(w) {
+  $("#wahoo-box").innerHTML = `<p>Wahoo wymaga jednorazowego utworzenia własnej aplikacji API:</p>
+    <ol class="steps">
+      <li>Otwórz <a href="https://developers.wahooligan.com/applications" target="_blank" rel="noopener">developers.wahooligan.com</a>, załóż konto i dodaj aplikację (np. „Trener”).</li>
+      <li>Uprawnienia: <strong>user_read</strong>, <strong>workouts_read</strong>, <strong>offline_data</strong>.</li>
+      <li>W polu <strong>Redirect URI</strong> wpisz: <code>${esc(w.redirect_uri || "")}</code></li>
+      <li>Wyślij aplikację do zatwierdzenia. Dopóki Wahoo jej nie zatwierdzi, połączenie zadziała, ale treningi się nie pobiorą.</li>
+      <li>Skopiuj tutaj <strong>Client ID</strong> i <strong>Client Secret</strong>.</li>
+    </ol>
+    <form id="wahoo-form" class="stack">
+      <label for="wa-id">Client ID</label>
+      <input id="wa-id" autocomplete="off" value="${esc(w.client_id || "")}" required>
+      <label for="wa-secret">Client Secret</label>
+      <input id="wa-secret" type="password" autocomplete="off" required>
+      <button type="submit">Zapisz i połącz z Wahoo</button>
+      <p class="error" id="w-err" hidden></p></form>`;
+  $("#wahoo-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = e.submitter; btn.disabled = true;
+    try {
+      await api("/api/wahoo/app", { method: "POST", body: JSON.stringify({ client_id: $("#wa-id").value, client_secret: $("#wa-secret").value }) });
+      goToStrava((await api("/api/wahoo/authorize")).url);
+    } catch (err) { $("#w-err").textContent = err.message; $("#w-err").hidden = false; btn.disabled = false; }
+  });
+}
+
 async function garminSubmit(e, path, body) {
   e.preventDefault();
   const btn = e.submitter; const old = btn.textContent;
@@ -1763,6 +1812,9 @@ async function start() {
   if (stravaResult === "ok") flash("Połączono ze Stravą. Pobieram ostatnie treningi…");
   if (stravaResult === "error") flash(`Strava: ${hashParams.get("msg") || "nie udało się połączyć."}`, true);
   if (stravaResult) setTimeout(loadConnections, 6000);
+  if (wahooResult === "ok") flash("Połączono z Wahoo. Pobieram ostatnie jazdy…");
+  if (wahooResult === "error") flash(`Wahoo: ${hashParams.get("msg") || "nie udało się połączyć."}`, true);
+  if (wahooResult) setTimeout(loadConnections, 6000);
   await refresh();
   renderNotes();
 }
@@ -1941,6 +1993,10 @@ $("#sync-now").addEventListener("click", async (e) => {
 
 // After Strava login finished in a separate window: tell the app that opened it, then close.
 window.addEventListener("message", (e) => {
+  if (e.origin === location.origin && e.data?.wahoo) {
+    flash(e.data.wahoo === "ok" ? "Połączono z Wahoo. Pobieram ostatnie jazdy…" : `Wahoo: ${e.data.msg || "nie udało się połączyć."}`, e.data.wahoo !== "ok");
+    setTimeout(loadConnections, 6000); return;
+  }
   if (e.origin !== location.origin || !e.data?.strava) return;
   showTab("profile");
   flash(e.data.strava === "ok" ? "Połączono ze Stravą. Pobieram ostatnie treningi…" : `Strava: ${e.data.msg || "nie udało się połączyć."}`, e.data.strava !== "ok");
@@ -1960,8 +2016,12 @@ const hashParams = new URLSearchParams(location.hash.slice(1));
 const hashToken = hashParams.get("token");
 const startTab = ["today", "chat", "notes", "plan", "profile"].includes(hashParams.get("tab")) ? hashParams.get("tab") : "today";
 const stravaResult = hashParams.get("strava");
+const wahooResult = hashParams.get("wahoo");
 if (stravaResult && window.opener) {
   try { window.opener.postMessage({ strava: stravaResult, msg: hashParams.get("msg") }, location.origin); window.close(); } catch {}
+}
+if (wahooResult && window.opener) {
+  try { window.opener.postMessage({ wahoo: wahooResult, msg: hashParams.get("msg") }, location.origin); window.close(); } catch {}
 }
 if (location.hash) history.replaceState(null, "", location.pathname);
 (async () => {
