@@ -619,19 +619,25 @@ def run(kind: str = "chat") -> str:
         messages = _history_messages()
         if not messages or messages[-1]["role"] != "user":
             return ""
-        runner = _api().beta.messages.tool_runner(
-            model=api_model(),
-            max_tokens=16000,
-            system=_system(),
-            tools=TOOLS,
-            messages=messages,
-            output_config={"effort": "high"},
+        base = dict(model=api_model(), max_tokens=16000, system=_system(), tools=TOOLS, messages=messages,
+                    output_config={"effort": "high"}, max_iterations=30)
+        extras = dict(
+            # Automatic prompt caching: every step of the tool loop re-reads the conversation so far at the cache price
+            # (about 1/20 of normal input) instead of paying for it again in full. The fixed instructions have their own 1 h cache.
+            cache_control={"type": "ephemeral"},
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
-            max_iterations=30,
         )
         try:
-            final = runner.until_done()
+            try:
+                final = _api().beta.messages.tool_runner(**base, **extras).until_done()
+            except anthropic.BadRequestError as exc:
+                # An option this account or model doesn't accept is rejected on the first request, before any tool ran:
+                # try once more with only the basics, so the coach still answers.
+                if not any(k in str(exc).lower() for k in ("cache_control", "fallback", "beta", "extra inputs", "not permitted", "unexpected")):
+                    raise
+                log.warning("API rejected optional settings, retrying without them: %s", str(exc)[:300])
+                final = _api().beta.messages.tool_runner(**base).until_done()
         except anthropic.APIStatusError as exc:
             raise RuntimeError(_explain_api_error(exc)) from exc
         if final.stop_reason == "refusal":
