@@ -784,6 +784,27 @@ def ride_history() -> list[dict[str, Any]]:
     return [{**a, "summary": summaries.get(str(a.get("id")))} for a in sorted(bike, key=lambda a: str(a.get("start")), reverse=True)]
 
 
+_vo2_cache: dict[str, Any] = {"t": 0.0, "rows": []}
+
+
+@app.get("/api/vo2max", dependencies=[Depends(require_token)])
+def vo2max_trend() -> dict[str, Any]:
+    """VO2max over the last ~3 months (Garmin); the app picks 2 weeks / a month / 3 months from it."""
+    if not devmode.flags().get("vo2max_detail"):
+        raise HTTPException(404, "not found")
+    if not garmin.connected():
+        return {"rows": [], "error": "Połącz Garmin, żeby zobaczyć historię VO2max."}
+    if time.time() - _vo2_cache["t"] > 3600:
+        end = date.today()
+        try:
+            # one point from before the window too, so the line starts at the left edge
+            _vo2_cache.update(t=time.time(), rows=garmin.vo2max_history((end - timedelta(days=150)).isoformat(), end.isoformat()))
+        except Exception as exc:
+            log.exception("VO2max history failed")
+            return {"rows": _vo2_cache["rows"], "error": f"Garmin nie odpowiedział: {exc}"}
+    return {"rows": _vo2_cache["rows"]}
+
+
 @app.get("/api/ride/{source}/{activity_id}", dependencies=[Depends(require_token)])
 def ride_profile(source: str, activity_id: str) -> dict[str, Any]:
     if source not in ("garmin", "strava") or not activity_id.isdigit():

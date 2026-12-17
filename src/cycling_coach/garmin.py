@@ -346,3 +346,16 @@ def workout_steps(workout_id: str) -> list[dict[str, Any]] | None:
     for seg in w.get("workoutSegments") or []:
         steps += [conv(s) for s in seg.get("workoutSteps") or []]
     return steps or None
+
+
+def vo2max_history(start: str, end: str) -> list[dict[str, Any]]:
+    """VO2max estimates between two dates (only days on which Garmin updated it); cycling value first."""
+    rows = client().connectapi(f"/metrics-service/metrics/maxmet/daily/{start}/{end}") or []
+    out = []
+    for r in rows:
+        cyc, gen = r.get("cycling") or {}, r.get("generic") or {}
+        v = cyc.get("vo2MaxPreciseValue") or gen.get("vo2MaxPreciseValue") or cyc.get("vo2MaxValue") or gen.get("vo2MaxValue")
+        day = cyc.get("calendarDate") or gen.get("calendarDate")
+        if v and day:
+            out.append({"date": str(day)[:10], "vo2max": round(float(v), 1)})
+    return sorted(out, key=lambda x: x["date"])

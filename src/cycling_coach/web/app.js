@@ -707,10 +707,12 @@ function recoveryHTML(h, hist, skipGauged = false) {
     !skipGauged && h.stress_avg && `<div class="tile"><div class="k">Stres</div><div class="v">${h.stress_avg}</div><div class="s">średnio dziś</div></div>`,
     h.training_status && (() => { const [w, c] = tstatus(h.training_status);
       return `<button class="tile status-tile" style="--st:${c}" data-status-info aria-label="Status treningowy: ${esc(w)}. Szczegóły"><div class="k">Status treningowy</div><div class="v word">${esc(w)}</div>${h.acute_load ? `<div class="s">obciążenie ${h.acute_load}</div>` : ""}</button>`; })(),
-    h.vo2max && `<div class="tile"><div class="k">VO2max</div><div class="v">${num(h.vo2max)}</div></div>`,
+    h.vo2max && (feature("vo2max_detail")
+      ? `<button class="tile vo2-tile" data-vo2-info aria-label="VO2max ${num(h.vo2max)}. Wykres i opis"><div class="k">VO2max</div><div class="v">${num(h.vo2max)}</div><div class="s">ml/kg/min</div><span class="chev-r" aria-hidden="true"></span></button>`
+      : `<div class="tile"><div class="k">VO2max</div><div class="v">${num(h.vo2max)}</div></div>`),
   ].filter(Boolean);
   return `<div class="viz">${sleepChart(h, hist)}${hrvChart(h, hist)}<div class="viz-pair">${rhrChart(h, hist)}${batteryHTML(h)}</div></div>
-    ${rest.length ? `<div class="tiles">${rest.join("")}</div>` : ""}`;
+    ${rest.length ? `<div class="tiles${feature("vo2max_detail") ? " half-status" : ""}">${rest.join("")}</div>` : ""}`;
 }
 
 // One tooltip for every chart: hover with a mouse, tap on the phone.
@@ -939,7 +941,65 @@ function openStatus() {
 document.addEventListener("click", (e) => {
   if (e.target.closest?.("[data-load-info]")) openLoadInfo();
   if (e.target.closest?.("[data-status-info]")) openStatus();
+  if (e.target.closest?.("[data-vo2-info]")) openVo2();
+  const r = e.target.closest?.("[data-vo2-range]");
+  if (r) { vo2Range = +r.dataset.vo2Range; renderVo2(); }
 });
+
+// --- VO2max: trend chart (2 weeks / month / 3 months) and what it means ---
+let vo2Rows = null, vo2Range = 30, vo2Err = "";
+async function openVo2() {
+  openSheet(`<p class="muted small">VO2max</p><h2 class="sheet-title">Wydolność tlenowa</h2><p class="muted">Wczytuję…</p>`);
+  try { const r = await api("/api/vo2max"); vo2Rows = r.rows || []; vo2Err = r.error || ""; }
+  catch (e) { vo2Rows = []; vo2Err = e.message; }
+  renderVo2();
+}
+function vo2Chart(rows, days) {
+  const end = new Date(localISO() + "T12:00:00"), start = new Date(end - days * 86400000);
+  const t = (d) => new Date(d + "T12:00:00");
+  const inside = rows.filter((r) => t(r.date) >= start);
+  const before = rows.filter((r) => t(r.date) < start).pop();  // the value that was valid when the window starts
+  const pts = [...(before ? [{ ...before, date: localISO(start), carried: true }] : []), ...inside];
+  if (!pts.length) return { svg: '<p class="muted">Brak pomiarów w tym okresie.</p>', pts };
+  const last = pts[pts.length - 1];
+  if (last.date !== localISO()) pts.push({ ...last, date: localISO(), carried: true });  // holds until the next estimate
+  const W = 320, H = 150, L = 30, R = 8, T = 12, B = 22;
+  const vals = pts.map((p) => p.vo2max), lo = Math.floor(Math.min(...vals) - 0.6), hi = Math.ceil(Math.max(...vals) + 0.6);
+  const x = (d) => L + (t(d) - start) / (end - start) * (W - L - R), y = (v) => T + (hi - v) / (hi - lo) * (H - T - B);
+  const path = pts.map((p, i) => `${i ? "L" : "M"}${x(p.date).toFixed(1)},${y(p.vo2max).toFixed(1)}`).join(" ");
+  const ticks = [lo, (lo + hi) / 2, hi].map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="vo2-grid"/>
+    <text x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" class="vo2-ax">${num(Math.round(v * 10) / 10)}</text>`).join("");
+  const dlabel = (d) => d.toLocaleDateString("pl-PL", { day: "numeric", month: "short" });
+  const dots = pts.filter((p) => !p.carried).map((p) => `<g data-tip="${esc(dlabel(t(p.date)))}: ${num(p.vo2max)}">
+      <circle cx="${x(p.date).toFixed(1)}" cy="${y(p.vo2max).toFixed(1)}" r="12" fill="transparent"/>
+      <circle cx="${x(p.date).toFixed(1)}" cy="${y(p.vo2max).toFixed(1)}" r="4" class="vo2-dot"/></g>`).join("");
+  return { pts, svg: `<svg class="vo2-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="VO2max w ostatnich ${days} dniach: od ${num(pts[0].vo2max)} do ${num(last.vo2max)}">
+    ${ticks}<path d="${path}" class="vo2-line"/>${dots}
+    <text x="${L}" y="${H - 4}" class="vo2-ax">${esc(dlabel(start))}</text><text x="${W - R}" y="${H - 4}" text-anchor="end" class="vo2-ax">dziś</text></svg>` };
+}
+function renderVo2() {
+  const h = todayData?.sync?.health || {};
+  const rows = vo2Rows || [], cur = h.vo2max || rows[rows.length - 1]?.vo2max;
+  const { svg, pts } = vo2Chart(rows, vo2Range);
+  const first = pts[0]?.vo2max, diff = first != null && cur != null ? Math.round((cur - first) * 10) / 10 : null;
+  const trend = diff == null ? "" : diff <= -1 ? ["spada", "amber"] : diff >= 1 ? ["rośnie", "green"] : ["stabilnie", "green"];
+  const ranges = [[14, "2 tygodnie"], [30, "Miesiąc"], [90, "3 miesiące"]];
+  const mean = diff == null ? "" : diff <= -1
+    ? "Wartość spada. Często to zmęczenie, słaby sen, stres, choroba albo mało intensywnych jazd – dlatego Garmin może pokazywać status „Nieproduktywny”. Krótkie spadki o 1–2 punkty po ciężkim tygodniu są normalne; liczy się trend z kilku tygodni."
+    : diff >= 1 ? "Wartość rośnie – trening działa: serce i mięśnie lepiej wykorzystują tlen."
+    : "Wartość trzyma się w miejscu. Żeby ją podnieść, potrzebne są regularne interwały w strefie 5 (3–8 min) i dużo spokojnej jazdy w Z2.";
+  $("#info-body").innerHTML = `<p class="muted small">VO2max</p>
+    <div class="vo2-head"><div><b class="vo2-num">${cur != null ? num(cur) : "–"}</b><small>ml/kg/min</small></div>
+      ${trend ? `<span class="pill tone-${trend[1]}">${trend[0]}${diff ? ` ${diff > 0 ? "+" : "−"}${num(Math.abs(diff))}` : ""}</span>` : ""}</div>
+    <div class="vo2-ranges" role="group" aria-label="Okres">${ranges.map(([d, l]) => `<button class="${d === vo2Range ? "on" : ""}" data-vo2-range="${d}" aria-pressed="${d === vo2Range}">${l}</button>`).join("")}</div>
+    ${svg}${vo2Err ? `<p class="error">${esc(vo2Err)}</p>` : ""}
+    <p class="muted small">Garmin przelicza VO2max po jazdach z mocą i tętnem; punkty to dni, w których wartość się zmieniła.</p>
+    <h3>Co to jest</h3>
+    <p>Największa ilość tlenu, jaką organizm potrafi zużyć w minucie na kilogram masy ciała. To „pojemność silnika”: im wyższa, tym mocniej możesz jechać na długich podjazdach i w ucieczkach, zanim zabraknie tchu.</p>
+    <h3>Co to znaczy u Ciebie</h3><p>${mean}</p>
+    <h3>Jak ją podnieść</h3>
+    <p>Interwały w strefie 5 (np. 4–5 × 4 min na 106–120% FTP), regularna Z2, dobry sen. Spadek wagi też podnosi VO2max, bo liczy się na kilogram.</p>`;
+}
 
 // --- first launch: a short questionnaire; the coach turns it into a profile, goals and a first week ---
 function welcomeHTML() {
