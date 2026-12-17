@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Trener">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/static/icon-180.png">
-<link rel="icon" href="/static/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icon-180.png?v=2">
+<link rel="icon" href="/static/icon-192.png?v=2">
 <title>Trener</title>
 <link rel="preload" href="/static/fonts/BricolageGrotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/InstrumentSans-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -30,7 +30,7 @@
 
 <div id="login" class="screen" hidden>
   <div class="login-box">
-    <img src="/static/icon-192.png" alt="" width="64" height="64">
+    <img src="/static/icon-192.png?v=2" alt="" width="64" height="64">
     <h1>Twój trener kolarski</h1>
     <form id="login-form">
       <label for="password" class="sr-only">Hasło</label>
@@ -104,6 +104,7 @@
           <li><button data-sub="knows"><span class="m-t">Co trener o Tobie wie</span><span class="m-s" id="st-knows"></span><span class="chev-r" aria-hidden="true"></span></button></li>
           <li><button data-sub="security"><span class="m-t">Hasło i urządzenia</span><span class="m-s" id="st-security"></span><span class="chev-r" aria-hidden="true"></span></button></li>
           <li><button data-sub="version"><span class="m-t">Wersja aplikacji</span><span class="m-s" id="st-version"></span><span class="chev-r" aria-hidden="true"></span></button></li>
+          <li><button data-sub="dev"><span class="m-t">Tryb deweloperski</span><span class="m-s" id="st-dev"></span><span class="chev-r" aria-hidden="true"></span></button></li>
         </ul>
       </section>
       <section class="group">
@@ -158,6 +159,9 @@
     </section>
     <section class="subpage" id="sub-version" data-title="Wersja aplikacji" hidden>
       <div class="panel" id="update-box"><p class="muted">Sprawdzam…</p></div>
+    </section>
+    <section class="subpage" id="sub-dev" data-title="Tryb deweloperski" hidden>
+      <div id="dev-box"><p class="muted">Sprawdzam…</p></div>
     </section>
   </main>
 

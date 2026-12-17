@@ -920,6 +920,7 @@ async function loadConnections() {
 
   setStatus("garmin", g.connected ? "Połączono" : "Niepołączony", g.connected);
   setStatus("strava", st.connected ? "Połączono" : "Niepołączona", st.connected);
+  api("/api/dev").then((d) => setStatus("dev", d.enabled ? "Włączony" : "", d.enabled)).catch(() => {});
   renderActs(c.sync);
   lastHistory = c.history;
 }
@@ -963,6 +964,57 @@ document.addEventListener("click", (e) => {
   if (e.target.id === "ride-sheet") e.target.close();
 });
 
+// --- Developer mode: diagnostics behind a password (checked on the server) ---
+async function loadDev() {
+  const box = $("#dev-box");
+  let d;
+  try { d = await api("/api/dev"); } catch (e) { box.innerHTML = `<p class="error">${esc(e.message)}</p>`; return; }
+  setStatus("dev", d.enabled ? "Włączony" : "", d.enabled);
+  if (!d.enabled) {
+    box.innerHTML = `<div class="panel"><form id="dev-form" class="stack">
+      <label for="dev-pw">Hasło dewelopera</label>
+      <input id="dev-pw" type="password" autocomplete="off" required>
+      <button type="submit">Włącz tryb deweloperski</button>
+      <p class="error" id="dev-err" hidden></p></form></div>`;
+    $("#dev-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector("button"); btn.disabled = true;
+      try { await api("/api/dev/unlock", { method: "POST", body: JSON.stringify({ password: $("#dev-pw").value }) }); loadDev(); }
+      catch (err) { $("#dev-err").textContent = err.message; $("#dev-err").hidden = false; btn.disabled = false; }
+    });
+    return;
+  }
+  const u = d.usage_today, k = (n) => num(Math.round(n / 100) / 10) + "k";
+  const row = (a, b) => `<div><dt>${a}</dt><dd>${b}</dd></div>`;
+  box.innerHTML = `<div class="panel"><h3>System</h3><dl class="dev-grid">
+      ${row("Wersja", `${esc(d.version)} (${esc(d.commit)})`)}${row("Aktualizacje", esc(d.update_mode))}
+      ${row("Silnik", esc(d.engine))}${row("Model", esc(d.model))}
+      ${row("Trener pracuje", d.busy ? "tak" : "nie")}${row("Działa od", `${num(d.uptime_min)} min`)}
+      ${row("Python", esc(d.python))}${row("System", esc(d.os))}
+      ${row("Strefa czasowa", esc(d.timezone))}${row("Baza danych", `${num(d.db_mb)} MB`)}</dl></div>
+    <div class="panel"><h3>Tokeny dzisiaj</h3><dl class="dev-grid">
+      ${row("Zapytania", num(u.runs))}${row("Wejście", k(u.in))}${row("Cache odczyt", k(u.cache_read))}
+      ${row("Cache zapis", k(u.cache_write))}${row("Wyjście", k(u.out))}</dl></div>
+    <div class="panel"><h3>Zadania w tle</h3><dl class="dev-grid">
+      ${d.jobs.map((j) => row(esc(j.id), `następne ${esc(j.next)}`)).join("")}</dl>
+      <div class="row-btns dev-actions">
+        <button class="ghost small-btn" data-dev-run="sync">Synchronizuj</button>
+        <button class="ghost small-btn" data-dev-run="activities">Nowe treningi</button>
+        <button class="ghost small-btn" data-dev-run="morning">Raport poranny</button>
+        <button class="ghost small-btn" data-dev-run="updates">Aktualizacja</button>
+      </div><p class="muted small" id="dev-msg">Raport poranny zużywa tokeny i wysyła powiadomienie.</p></div>
+    <div class="panel"><div class="group-head"><h3>Log</h3><button class="ghost small-btn" id="dev-refresh">Odśwież</button></div>
+      <pre class="dev-log">${esc(d.log.join("\n")) || "Pusto."}</pre></div>
+    <button class="danger" id="dev-off">Wyłącz tryb deweloperski</button>`;
+  const log = box.querySelector(".dev-log"); log.scrollTop = log.scrollHeight;
+  $("#dev-refresh").addEventListener("click", loadDev);
+  $("#dev-off").addEventListener("click", async () => { await api("/api/dev/lock", { method: "POST" }); loadDev(); });
+  box.querySelectorAll("[data-dev-run]").forEach((b) => b.addEventListener("click", async () => {
+    try { $("#dev-msg").textContent = (await api(`/api/dev/run/${b.dataset.devRun}`, { method: "POST" })).ok; }
+    catch (e) { $("#dev-msg").textContent = e.message; }
+  }));
+}
+
 // --- Profile sub-screens ---
 function showSub(name, push = true, then = null) {
   const sub = $(`#sub-${name}`);
@@ -976,6 +1028,7 @@ function showSub(name, push = true, then = null) {
   if (name === "claude") loadClaude().then(() => then && then());
   if (name === "tp") loadTP();
   if (name === "version") loadUpdate();
+  if (name === "dev") loadDev();
   if (push) history.pushState({ sub: name }, "");
 }
 function closeSub() {

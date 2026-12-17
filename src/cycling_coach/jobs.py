@@ -129,8 +129,12 @@ def poll_activities() -> None:
     db.set_kv(f"first_poll_done:{source}", "1")
 
 
+SCHED: BackgroundScheduler | None = None
+
+
 def start() -> BackgroundScheduler:
-    sched = BackgroundScheduler(timezone=settings.timezone, job_defaults={"coalesce": True, "max_instances": 1})
+    global SCHED
+    sched = SCHED = BackgroundScheduler(timezone=settings.timezone, job_defaults={"coalesce": True, "max_instances": 1})
     sched.add_job(morning_check, "interval", minutes=15, id="morning", next_run_time=datetime.now(ZoneInfo(settings.timezone)))
     sched.add_job(poll_activities, "interval", minutes=settings.activity_poll_minutes, id="activities",
                   next_run_time=datetime.now(ZoneInfo(settings.timezone)))

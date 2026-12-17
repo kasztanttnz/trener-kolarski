@@ -1,0 +1,125 @@
+"""Developer mode (Profil → Tryb deweloperski): diagnostics and manual job runs, unlocked with a password.
+
+The repository is public, so only a salted hash of the password is kept here, and the check runs on the server.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import os
+import platform
+import re
+import sys
+import time
+from datetime import date
+from typing import Any
+
+from . import coach, db, jobs, sync, updates
+from .config import settings
+
+_SALT = b"trener-kolarski-dev"
+_HASH = "32b8a6cdfe799542b2cf642b21e059ceb8425d873e725ac260d6689231e9c168"
+STARTED = time.time()
+_fails: list[float] = []
+
+
+def _digest(password: str) -> str:
+    return hashlib.sha256(_SALT + password.encode()).hexdigest()
+
+
+def enabled() -> bool:
+    return db.get_kv("dev_mode") == "1"
+
+
+def unlock(password: str) -> None:
+    now = time.time()
+    _fails[:] = [t for t in _fails if now - t < 600]
+    if len(_fails) >= 5:
+        raise PermissionError("Za dużo prób. Spróbuj za 10 minut.")
+    if not hmac.compare_digest(_digest(password.strip()), _HASH):
+        _fails.append(now)
+        time.sleep(1)
+        raise PermissionError("Nieprawidłowe hasło.")
+    db.set_kv("dev_mode", "1")
+
+
+def lock() -> None:
+    db.delete_kv("dev_mode")
+
+
+def _log_path():
+    return settings.data_dir / "logs" / "coach.log"
+
+
+def _log_lines(max_bytes: int = 600_000) -> list[str]:
+    path = _log_path()
+    if not path.exists():
+        return []
+    with path.open("rb") as f:
+        f.seek(max(0, path.stat().st_size - max_bytes))
+        return f.read().decode("utf-8", "replace").splitlines()
+
+
+def _usage_today(lines: list[str]) -> dict[str, int]:
+    today = date.today().isoformat()
+    tot = {"runs": 0, "in": 0, "cache_read": 0, "cache_write": 0, "out": 0}
+    for line in lines:
+        if not line.startswith(today):
+            continue
+        m = re.search(r"tokens in=(\d+) cache_read=(\d+) cache_write=(\d+) out=(\d+)", line)
+        if m:
+            vals = list(map(int, m.groups()))
+        elif "coach run" in line and "usage=" in line:
+            g = lambda k: int((re.search(rf"\b{k}=(\d+)", line) or [0, 0])[1])
+            vals = [g("input_tokens"), g("cache_read_input_tokens"), g("cache_creation_input_tokens"), g("output_tokens")]
+        else:
+            continue
+        tot["runs"] += 1
+        for k, v in zip(("in", "cache_read", "cache_write", "out"), vals):
+            tot[k] += v
+    return tot
+
+
+def _commit() -> str:
+    try:
+        return updates._git("log", "-1", "--format=%h · %cd", "--date=format:%Y-%m-%d %H:%M", timeout=10)
+    except Exception:
+        return "?"
+
+
+def info() -> dict[str, Any]:
+    if not enabled():
+        return {"enabled": False}
+    lines = _log_lines()
+    sched = jobs.SCHED
+    names = {"morning": "Raport poranny", "activities": "Nowe treningi", "sync": "Synchronizacja", "updates": "Aktualizacje"}
+    job_list = [{"id": names.get(j.id, j.id), "next": j.next_run_time.strftime("%H:%M") if j.next_run_time else "–"}
+                for j in (sched.get_jobs() if sched else [])]
+    db_size = settings.db_path.stat().st_size if settings.db_path.exists() else 0
+    log_tail = [l for l in lines if not l.startswith("INFO:     ") and " apscheduler." not in l][-80:]
+    return {
+        "enabled": True,
+        "version": updates.current_version(),
+        "commit": _commit(),
+        "update_mode": updates.mode(),
+        "engine": coach.engine(),
+        "model": coach.api_model() if coach.engine() == "api" else "plan Claude (claude -p)",
+        "busy": jobs.busy(),
+        "uptime_min": round((time.time() - STARTED) / 60),
+        "python": sys.version.split()[0],
+        "os": f"{platform.system()} {platform.release()}",
+        "pid": os.getpid(),
+        "timezone": settings.timezone,
+        "db_mb": round(db_size / 1e6, 1),
+        "jobs": job_list,
+        "usage_today": _usage_today(lines),
+        "log": log_tail,
+    }
+
+
+ACTIONS = {
+    "sync": ("Synchronizacja danych", lambda: sync.run()),
+    "activities": ("Sprawdzenie nowych treningów", lambda: jobs.poll_activities()),
+    "morning": ("Raport poranny (wymuszony)", lambda: jobs.morning_check(force=True)),
+    "updates": ("Sprawdzenie i instalacja aktualizacji", lambda: updates.nightly()),
+}

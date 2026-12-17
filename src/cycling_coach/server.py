@@ -21,7 +21,7 @@ from pydantic import BaseModel
 
 from garminconnect import GarminConnectAuthenticationError, GarminConnectTooManyRequestsError
 
-from . import auth, badges, claude_code, coach, db, garmin, jobs, push, rides, strava, sync, trainingpeaks, updates
+from . import auth, badges, claude_code, coach, db, devmode, garmin, jobs, push, rides, strava, sync, trainingpeaks, updates
 from .config import settings
 
 log = logging.getLogger(__name__)
@@ -524,6 +524,46 @@ def onboarding(body: OnboardingIn) -> dict[str, str]:
     )
     _background("Trener - witaj!", coach.run, "chat")
     return {"ok": "started"}
+
+
+# --- developer mode (password-protected diagnostics) ---------------------------------------------
+
+@app.get("/api/dev", dependencies=[Depends(require_token)])
+def dev_info() -> dict[str, Any]:
+    return devmode.info()
+
+
+@app.post("/api/dev/unlock", dependencies=[Depends(require_token)])
+def dev_unlock(body: dict[str, Any]) -> dict[str, Any]:
+    try:
+        devmode.unlock(str(body.get("password") or ""))
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc))
+    return devmode.info()
+
+
+@app.post("/api/dev/lock", dependencies=[Depends(require_token)])
+def dev_lock() -> dict[str, Any]:
+    devmode.lock()
+    return {"enabled": False}
+
+
+@app.post("/api/dev/run/{action}", dependencies=[Depends(require_token)])
+def dev_run(action: str) -> dict[str, Any]:
+    if not devmode.enabled():
+        raise HTTPException(403, "Tryb deweloperski jest wyłączony.")
+    if action not in devmode.ACTIONS:
+        raise HTTPException(404, "Nieznana akcja.")
+    title, fn = devmode.ACTIONS[action]
+
+    def work() -> None:
+        try:
+            fn()
+        except Exception:
+            log.exception("dev action %s failed", action)
+    threading.Thread(target=work, daemon=True).start()
+    log.info("dev action started: %s", action)
+    return {"ok": f"Uruchomiono: {title}"}
 
 
 # --- updates (new versions from the shared repository) -------------------------------------------

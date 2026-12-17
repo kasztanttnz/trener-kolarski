@@ -527,3 +527,12 @@ kbd { font: 600 13px var(--body); background: var(--paper); border: 1px solid va
 .choice small { display: block; font-size: 13.5px; font-weight: 500; color: var(--muted); margin-top: 2px; line-height: 1.35; }
 .logo.key { background: var(--paper); font-size: 18px; box-shadow: inset 0 0 0 1px var(--line); }
 .claude-nudge button { margin-top: 4px; }
+
+/* developer mode */
+.dev-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 10px 0 0; }
+.dev-grid div { min-width: 0; }
+.dev-grid dt { font-size: 13px; color: var(--muted); }
+.dev-grid dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.dev-actions { margin-top: 14px; }
+.dev-log { font: 11.5px/1.45 ui-monospace, Menlo, monospace; background: var(--paper); border-radius: 8px; padding: 10px;
+  margin: 10px 0 0; max-height: 320px; overflow: auto; white-space: pre-wrap; word-break: break-all; -webkit-overflow-scrolling: touch; }
