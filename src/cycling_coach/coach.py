@@ -22,13 +22,28 @@ _run_lock = threading.Lock()
 _client: anthropic.Anthropic | None = None
 
 
+API_MODEL_DEFAULT = "claude-sonnet-5-5"  # for a key pasted in the app: much cheaper than Opus, still a good coach
+_client_key: str | None = None
+
+
+def engine() -> str:
+    """'api' when an API key was pasted in the app (Profil → Konto Claude), otherwise what .env says."""
+    return "api" if db.get_kv("api_key") else settings.engine
+
+
+def api_model() -> str:
+    return (db.get_kv("api_model") or API_MODEL_DEFAULT) if db.get_kv("api_key") else settings.model
+
+
 def _api() -> anthropic.Anthropic:
-    global _client
-    if _client is None:
+    global _client, _client_key
+    key = db.get_kv("api_key")
+    if _client is None or _client_key != key:
         import os
-        if not (os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN")):
-            raise RuntimeError("Brak klucza Claude API. Wpisz ANTHROPIC_API_KEY w pliku .env i uruchom aplikację ponownie.")
-        _client = anthropic.Anthropic()
+        if not key and not (os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN")):
+            raise RuntimeError("Brak klucza Claude API. Wklej klucz w Profil → Konto Claude albo wpisz ANTHROPIC_API_KEY w pliku .env.")
+        _client = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
+        _client_key = key
     return _client
 
 SEED_PROFILE = """\
@@ -597,7 +612,7 @@ def _run_claude_code(kind: str) -> str:
 
 def run(kind: str = "chat") -> str:
     """Run the coach over the stored conversation (the newest message must already be in the DB). Stores and returns the reply."""
-    if settings.engine != "api":
+    if engine() != "api":
         with _run_lock:
             return _run_claude_code(kind)
     with _run_lock:
@@ -605,7 +620,7 @@ def run(kind: str = "chat") -> str:
         if not messages or messages[-1]["role"] != "user":
             return ""
         runner = _api().beta.messages.tool_runner(
-            model=settings.model,
+            model=api_model(),
             max_tokens=16000,
             system=_system(),
             tools=TOOLS,

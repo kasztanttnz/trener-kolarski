@@ -989,7 +989,17 @@ async function loadClaude(refresh = false) {
   let c;
   try { c = await api(`/api/claude${refresh ? "?refresh=1" : ""}`); } catch (e) { box.innerHTML = `<p class="error">${esc(e.message)}</p>`; return; }
   const plan = c.plan ? ` (plan ${esc(String(c.plan).replace(/^./, (x) => x.toUpperCase()))})` : "";
-  setStatus("claude", c.logged_in ? "Połączono" : "Niezalogowany", c.logged_in);
+  setStatus("claude", c.via_api ? "Klucz API" : c.logged_in ? "Połączono" : "Niezalogowany", c.logged_in);
+  if (c.via_api) {
+    box.innerHTML = `<div class="connected"><p>Trener używa <strong>klucza API</strong> (…${esc(c.key_end)}), model ${esc(c.model_name)}</p></div>
+      <p class="muted small">Koszty idą na konto osoby, która dała Ci klucz. Gdy przestanie działać albo dostaniesz własny plan Claude,
+        usuń klucz i zaloguj się swoim kontem.</p>
+      <div class="row-btns"><button class="danger small-btn" id="cl-key-off">Usuń klucz API</button></div>`;
+    $("#cl-key-off").addEventListener("click", (e) => confirmClick(e.currentTarget, "Na pewno usunąć klucz?", async () => {
+      await api("/api/claude/apikey", { method: "DELETE" }); loadClaude(true);
+    }));
+    return;
+  }
   if (c.logged_in) {
     box.innerHTML = `<div class="connected"><p>${c.email ? `Zalogowano jako <strong>${esc(c.email)}</strong>${plan}` : `Zalogowano${plan}`}</p></div>
       <p class="muted small">${c.via_app ? "Konto dodane w aplikacji." : "Używane jest konto, którym zalogowano Claude Code na komputerze z trenerem."}</p>
@@ -998,6 +1008,8 @@ async function loadClaude(refresh = false) {
   } else {
     box.innerHTML = `<p>Trener nie ma jeszcze konta Claude.</p><div class="row-btns"><button id="cl-switch">Zaloguj do Claude</button></div>`;
   }
+  box.insertAdjacentHTML("beforeend", '<button type="button" class="linkish" id="cl-key">Mam klucz API od osoby, która udostępniła mi aplikację</button>');
+  $("#cl-key").addEventListener("click", claudeKeyForm);
   $("#cl-switch").addEventListener("click", claudeLogin);
   $("#cl-out")?.addEventListener("click", (e) => confirmClick(e.currentTarget, "Na pewno wylogować?", async () => {
     await api("/api/claude/logout", { method: "POST" }); loadClaude(true);
@@ -1029,6 +1041,24 @@ async function claudeLogin(e) {
     const b = ev.submitter || $("#cl-form button[type=submit]"); b.disabled = true; b.textContent = "Sprawdzam…";
     try { await api("/api/claude/code", { method: "POST", body: JSON.stringify({ code: $("#cl-code").value }) }); loadClaude(true); flash("Konto Claude zapisane. Trener używa teraz tego konta."); }
     catch (err) { $("#cl-err").textContent = err.message; $("#cl-err").hidden = false; b.disabled = false; b.textContent = "Zapisz konto"; }
+  });
+}
+
+// An API key given by the person who shared the app: the coach runs on their API account (paid per use).
+function claudeKeyForm() {
+  const box = $("#claude-box");
+  box.innerHTML = `<p class="small">Wklej klucz API, który dostałeś (zaczyna się od <code>sk-ant-api</code>). Trener będzie działał
+      na koncie tej osoby, na modelu Sonnet. Nie udostępniaj klucza nikomu dalej.</p>
+    <form id="key-form" class="stack"><label for="api-key" class="sr-only">Klucz API</label>
+      <input id="api-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-api…" required>
+      <button type="submit">Zapisz klucz</button><button type="button" class="ghost" id="key-cancel">Anuluj</button>
+      <p class="error" id="key-err" hidden></p></form>`;
+  $("#key-cancel").addEventListener("click", () => loadClaude());
+  $("#key-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const b = ev.submitter || $("#key-form button[type=submit]"); b.disabled = true; b.textContent = "Sprawdzam klucz…";
+    try { await api("/api/claude/apikey", { method: "POST", body: JSON.stringify({ code: $("#api-key").value }) }); loadClaude(true); flash("Klucz API zapisany. Trener działa na nim od teraz."); }
+    catch (err) { $("#key-err").textContent = err.message; $("#key-err").hidden = false; b.disabled = false; b.textContent = "Zapisz klucz"; }
   });
 }
 

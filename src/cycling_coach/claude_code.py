@@ -231,6 +231,13 @@ def status(refresh: bool = False) -> dict:
     if not refresh and _status_cache and time.time() - _status_cache.get("at", 0) < 600:
         return _status_cache["data"]
     via_app = bool(db.get_kv("claude_token"))
+    if key := db.get_kv("api_key"):
+        from . import coach
+        model = coach.api_model()
+        data = {"via_api": True, "logged_in": True, "key_end": key[-4:], "model": model,
+                "model_name": "Sonnet" if "sonnet" in model else "Opus" if "opus" in model else "Haiku" if "haiku" in model else model}
+        _status_cache.update(at=time.time(), data=data)
+        return data
     data: dict = {"via_app": via_app, "logged_in": False}
     try:
         proc = subprocess.run([claude_bin(), "auth", "status", "--json"], capture_output=True, text=True, env=_env(), timeout=30)
@@ -241,3 +248,30 @@ def status(refresh: bool = False) -> dict:
         data["error"] = str(exc)[:200]
     _status_cache.update(at=time.time(), data=data)
     return data
+
+
+# --- API key pasted in the app (e.g. given by the person who shared the app; paid per use on their account) ----------
+def save_api_key(raw: str) -> dict:
+    import anthropic
+    from . import coach, db
+    key = raw.strip()
+    if not re.fullmatch(r"sk-ant-api\w*-[A-Za-z0-9_\-]{20,}", key):
+        raise ValueError("To nie wygląda na klucz API. Klucz zaczyna się od sk-ant-api…")
+    try:
+        anthropic.Anthropic(api_key=key).models.retrieve(coach.API_MODEL_DEFAULT, timeout=20)  # checks the key, costs nothing
+    except anthropic.AuthenticationError:
+        raise ValueError("Anthropic odrzucił ten klucz. Sprawdź, czy skopiowano go w całości i czy nie został usunięty.")
+    except anthropic.PermissionDeniedError:
+        raise ValueError("Ten klucz nie ma dostępu do modelu Claude. Poproś o nowy klucz.")
+    except anthropic.APIError as exc:
+        raise ValueError(f"Nie udało się sprawdzić klucza: {exc}")
+    db.set_kv("api_key", key)
+    _status_cache.clear()
+    return status(refresh=True)
+
+
+def remove_api_key() -> dict:
+    from . import db
+    db.delete_kv("api_key")
+    _status_cache.clear()
+    return status(refresh=True)

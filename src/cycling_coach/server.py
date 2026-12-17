@@ -178,6 +178,19 @@ def claude_code_submit(body: CodeIn) -> dict[str, Any]:
         raise HTTPException(400, str(exc))
 
 
+@app.post("/api/claude/apikey", dependencies=[Depends(require_token)])
+def claude_api_key(body: CodeIn) -> dict[str, Any]:
+    try:
+        return claude_code.save_api_key(body.code[:500])
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.delete("/api/claude/apikey", dependencies=[Depends(require_token)])
+def claude_api_key_remove() -> dict[str, Any]:
+    return claude_code.remove_api_key()
+
+
 @app.post("/api/claude/logout", dependencies=[Depends(require_token)])
 def claude_logout() -> dict[str, Any]:
     return claude_code.logout()

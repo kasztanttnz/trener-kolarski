@@ -116,7 +116,7 @@ ok "Gotowe"
 
 bold "Co dalej (w aplikacji, która właśnie się otworzyła):"
 info "1. Profil → Hasło i urządzenia: ustaw hasło."
-info "2. Profil → Konto Claude: zaloguj się swoim planem Pro lub Max."
+info "2. Profil → Konto Claude: zaloguj się swoim planem Pro lub Max albo wklej klucz API, jeśli go dostałeś."
 info "3. Profil: połącz Garmin i/lub Stravę."
 info "4. Na iPhonie otwórz w Safari: $URL"
 info "   → zaloguj się hasłem → Udostępnij → Do ekranu początkowego."

@@ -128,7 +128,7 @@ Ok "Gotowe"
 
 Bold "Co dalej (w aplikacji, która właśnie się otworzyła):"
 Info "1. Profil → Hasło i urządzenia: ustaw hasło."
-Info "2. Profil → Konto Claude: otwórz PowerShell, wpisz claude setup-token i wklej token w aplikacji."
+Info "2. Profil → Konto Claude: wklej klucz API, jeśli go dostałeś, albo otwórz PowerShell, wpisz claude setup-token i wklej token."
 Info "3. Profil: połącz Garmin i/lub Stravę."
 Info "4. Na iPhonie otwórz w Safari: $url"
 Info "   → zaloguj się hasłem → Udostępnij → Do ekranu początkowego."

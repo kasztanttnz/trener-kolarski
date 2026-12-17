@@ -91,6 +91,8 @@ aplikacja robi kopię bazy w `data/backups`.
 2. Wypełnij krótką ankietę – trener się przywita i ułoży pierwszy tydzień.
 3. Profil → **Konto Claude** → „Zaloguj do Claude”: otwórz link, zaloguj się **swoim** kontem Pro/Max i wklej kod.
    Trener używa wyłącznie tego konta.
+   Jeśli dostałeś **klucz API** od osoby, która udostępniła Ci aplikację: Profil → Konto Claude → „Mam klucz API…” i wklej go
+   (wtedy własny plan Claude nie jest potrzebny).
 4. Profil → połącz **Garmin** (e-mail, hasło, kod) i **Stravę** (instrukcja na ekranie; w polu
    „Authorization Callback Domain” wpisz adres swojej aplikacji, np. `trener.twojadomena.pl`).
 5. Opcjonalnie: Profil → **TrainingPeaks** – trener zobaczy kalendarz i bibliotekę treningów (instrukcja na ekranie).
