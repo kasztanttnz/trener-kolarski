@@ -9,6 +9,7 @@ import secrets
 import uuid
 from urllib.parse import quote
 import threading
+import time
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from pathlib import Path
@@ -748,6 +749,39 @@ def _ride_on(day: str) -> dict[str, Any] | None:
         if start.startswith(day) and any(k in kind for k in ("cycl", "ride", "bik")):
             return a
     return None
+
+
+_history_cache: dict[str, Any] = {"t": 0.0, "rides": []}
+
+
+def _coach_summaries() -> dict[str, str]:
+    """Activity id -> the coach's analysis from the chat (the reply that follows each "new activity" trigger)."""
+    out, pending = {}, None
+    for m in db._query("SELECT role, content FROM messages WHERE kind = 'activity' ORDER BY id"):
+        if m["role"] == "trigger":
+            hit = re.search(r'"(?:activityId|id)": (\d+)', m["content"])
+            pending = hit.group(1) if hit else None
+        elif m["role"] == "coach" and pending:
+            out[pending], pending = m["content"], None
+    return out
+
+
+@app.get("/api/history", dependencies=[Depends(require_token)])
+def ride_history() -> list[dict[str, Any]]:
+    """Recent bike rides (Garmin first, Strava without Garmin) with the coach's summary of each one."""
+    if not devmode.flags().get("plan_history"):
+        raise HTTPException(404, "not found")
+    if time.time() - _history_cache["t"] > 600:
+        try:
+            rides_ = sync._garmin_activities(30) if garmin.connected() else sync._strava_activities(30) if strava.connected() else []
+            _history_cache.update(t=time.time(), rides=rides_)
+        except Exception:
+            log.exception("ride history fetch failed")
+            snap = sync.latest() or {}
+            _history_cache["rides"] = snap.get("garmin_activities") or snap.get("strava_activities") or []
+    bike = [a for a in _history_cache["rides"] if any(k in str(a.get("type") or "").lower() for k in ("cycl", "ride", "bik"))]
+    summaries = _coach_summaries()
+    return [{**a, "summary": summaries.get(str(a.get("id")))} for a in sorted(bike, key=lambda a: str(a.get("start")), reverse=True)]
 
 
 @app.get("/api/ride/{source}/{activity_id}", dependencies=[Depends(require_token)])

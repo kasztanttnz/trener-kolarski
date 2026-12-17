@@ -26,6 +26,7 @@
   <symbol id="i-profile" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.75"/><path d="M4.75 20c.9-3.6 3.8-5.5 7.25-5.5s6.35 1.9 7.25 5.5"/></symbol>
   <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="14" rx="3"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8.5 5.5l1.2-2h4.6l1.2 2"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3.5 3.5V8h4.5"/><path d="M12 7.5V12l3 2"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5.5M6 11l6-6 6 6"/></symbol>
 </svg>
 
@@ -55,6 +56,7 @@
     <button id="back-btn" class="back-btn" hidden><span class="chev-l" aria-hidden="true"></span><span id="back-label">Profil</span></button>
     <p id="eyebrow" class="eyebrow"></p>
     <h1 id="title">Dzisiaj</h1>
+    <button id="history-btn" class="icon-btn" aria-label="Historia treningów" hidden><svg class="ico"><use href="#i-history"/></svg></button>
     <button id="settings-btn" class="icon-btn" aria-label="Ustawienia" hidden><svg class="ico"><use href="#i-gear"/></svg></button>
   </header>
 
@@ -86,11 +88,14 @@
   <main id="tab-profile" class="tab" hidden>
     <p id="conn-flash" class="flash" role="status" hidden></p>
     <div id="profile-home">
-      <section class="group">
+      <div id="knows-inline" hidden>
+        <div id="profile-inline" class="prose"></div>
+      </div>
+      <section class="group" id="acts-group">
         <div class="group-head"><h2>Ostatnie treningi</h2><button id="sync-now" class="ghost small-btn">Synchronizuj</button></div>
         <div id="acts-box"><p class="muted">Wczytuję…</p></div>
       </section>
-      <section class="group">
+      <section class="group" id="knows-group">
         <ul class="menu">
           <li><button data-sub="knows"><span class="m-t">Co trener o Tobie wie</span><span class="m-s" id="st-knows"></span><span class="chev-r" aria-hidden="true"></span></button></li>
         </ul>
@@ -225,6 +230,10 @@
 <dialog id="ride-sheet" class="sheet" aria-labelledby="ride-title">
   <form method="dialog"><button class="sheet-close" aria-label="Zamknij">×</button></form>
   <div id="ride-body"></div>
+</dialog>
+<dialog id="history-sheet" class="sheet" aria-labelledby="history-title">
+  <form method="dialog"><button class="sheet-close" aria-label="Zamknij">×</button></form>
+  <div id="history-body"></div>
 </dialog>
 <dialog id="workout-sheet" class="sheet" aria-labelledby="workout-title">
   <form method="dialog"><button class="sheet-close" aria-label="Zamknij">×</button></form>

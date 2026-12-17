@@ -666,3 +666,18 @@ details.plan-past > summary::-webkit-details-marker { display: none; }
 details.plan-past > summary em { font-style: normal; color: var(--green); margin-left: auto; }
 details.plan-past > summary .chev { margin: 0 4px 4px; }
 details.plan-past[open] > summary > .chev { transform: rotate(225deg); margin: 6px 4px 0; }
+
+/* Plan → Historia */
+.hist-list .chev-r { grid-row: 1 / 3; grid-column: 2; align-self: center; }
+.hist-coach { color: var(--green); font-weight: 600; }
+.hist-back { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; margin-bottom: 8px; }
+.hist-summary h2, .hist-summary h3 { font-size: 18px; }
+
+/* Today's detail popups in the middle of the screen, with room around them (center_popups feature) */
+.center-popups #info-sheet {
+  margin: auto; width: calc(100% - 32px); max-width: 520px; max-height: 78vh;
+  border-radius: 24px; padding-bottom: 22px; box-shadow: 0 12px 48px rgba(21, 33, 44, .22);
+}
+.center-popups #info-sheet[open] { animation: pop-in .18s ease-out; }
+@keyframes pop-in { from { transform: scale(.96); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .center-popups #info-sheet[open] { animation: none; } }

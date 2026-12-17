@@ -27,6 +27,7 @@ function themePref() { return THEMES[storageGet("theme")] ? storageGet("theme") 
 function applyTheme() {
   const root = document.documentElement;
   if (feature("dark_mode")) root.dataset.theme = themePref(); else delete root.dataset.theme;
+  root.classList.toggle("center-popups", feature("center_popups"));
   const dark = root.dataset.theme === "dark" || (root.dataset.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0E151C" : "#F5F7F9");
   document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", dark ? "dark" : "light");
@@ -1026,7 +1027,9 @@ async function loadProfile() {
   loadPushPrefs().catch(console.warn);
   loadSecurity();
   const { profile } = await api("/api/profile");
-  $("#profile").innerHTML = profileHTML(profile);
+  const inline = feature("plan_history");  // history moved to Plan, so Profil shows what the coach knows directly
+  $("#knows-inline").hidden = !inline; $("#acts-group").hidden = inline; $("#knows-group").hidden = inline;
+  $(inline ? "#profile-inline" : "#profile").innerHTML = profileHTML(profile);
   const ftp = profile.match(/FTP[^\n:]*:\s*\**\s*(\d{2,3})\s*W/i);
   setStatus("knows", ftp ? `FTP ${ftp[1]} W` : "");
 }
@@ -1206,6 +1209,52 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest?.("[data-act]");
   if (b) openRide(shownActs[+b.dataset.act]);
   if (e.target.id === "ride-sheet") e.target.close();
+});
+
+// --- Plan → Historia: past rides; each opens with its power chart, numbers and the coach's summary from the chat ---
+let historyRides = [];
+const rideWhen = (a, long) => a.start ? new Date(a.start.replace(" ", "T")).toLocaleString("pl-PL", long
+  ? { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" } : { weekday: "short", day: "numeric", month: "short" }) : "";
+function shortSummary(text) {
+  // The first part of the coach's analysis: its headline and opening paragraph(s), up to the next heading.
+  const parts = (text || "").split(/\n(?=#{1,3}\s)/);
+  return parts[0].length < 120 && parts[1] ? parts[0] + "\n" + parts[1] : parts[0];
+}
+async function openHistory() {
+  const body = $("#history-body");
+  body.innerHTML = `<h2 id="history-title" class="sheet-title">Historia treningów</h2><p class="muted">Wczytuję…</p>`;
+  if (!$("#history-sheet").open) $("#history-sheet").showModal();
+  try { historyRides = await api("/api/history"); } catch (e) { body.innerHTML += `<p class="error">${esc(e.message)}</p>`; return; }
+  historyList();
+}
+function historyList() {
+  $("#history-body").innerHTML = `<h2 id="history-title" class="sheet-title">Historia treningów</h2>` + (historyRides.length
+    ? `<ul class="act-list hist-list">${historyRides.map((a, i) => `<li><button data-hist="${i}" aria-label="${esc(a.name || "Trening")}, szczegóły">
+        <span class="a-t">${esc(a.name || "Trening")}</span>
+        <span class="a-m">${esc(rideWhen(a))}${a.min ? ` · ${num(a.min)} min` : ""}${a.tss ? ` · TSS ${num(a.tss)}` : ""}${a.summary ? ` · <span class="hist-coach">opis trenera</span>` : ""}</span>
+        <span class="chev-r" aria-hidden="true"></span></button></li>`).join("")}</ul>`
+    : '<p class="muted">Brak jazd. Połącz Garmin lub Stravę w Ustawieniach.</p>');
+  $("#history-sheet").scrollTop = 0;
+}
+function historyRide(a) {
+  const stat = (v, u, k) => v ? `<div><p><b>${num(v)}</b>${u ? `<small>${u}</small>` : ""}</p><span>${k}</span></div>` : "";
+  const short = a.summary ? shortSummary(a.summary) : "";
+  $("#history-body").innerHTML = `<button class="linkish hist-back" data-hist-back><span class="chev-l" aria-hidden="true"></span>Historia</button>
+    <p class="muted small">${esc(rideWhen(a, true))}</p><h2 id="history-title" class="sheet-title">${esc(a.name || "Trening")}</h2>
+    <div class="act-stats">${stat(a.min, "min", "czas")}${stat(a.km, "km", "dystans")}${stat(a.np_w || a.avg_w, "W", a.np_w ? "NP" : "średnio")}${stat(a.avg_hr, "bpm", "tętno")}${stat(a.tss, "", "TSS")}</div>
+    <h3>Moc i strefy</h3><div class="ride-chart" data-ride="${esc(a.source)}:${esc(a.id)}"><p class="muted small">Wczytuję wykres…</p></div>
+    <h3>Podsumowanie trenera</h3>${a.summary
+      ? `<div class="prose hist-summary">${md(short)}</div>${short.length < a.summary.length ? `<details class="more"><summary>Całe podsumowanie</summary><div class="prose">${md(a.summary.slice(short.length))}</div></details>` : ""}`
+      : '<p class="muted">Trener nie opisał tej jazdy na czacie.</p>'}`;
+  $("#history-sheet").scrollTop = 0;
+  loadRideCharts($("#history-body"));
+}
+$("#history-btn").addEventListener("click", openHistory);
+document.addEventListener("click", (e) => {
+  const h = e.target.closest?.("[data-hist]");
+  if (h) historyRide(historyRides[+h.dataset.hist]);
+  if (e.target.closest?.("[data-hist-back]")) historyList();
+  if (e.target.id === "history-sheet") e.target.close();
 });
 
 // --- Developer mode: diagnostics behind a password (checked on the server) ---
@@ -1567,6 +1616,7 @@ function showTab(name) {
   if (name === "notes") { loadGoals(); loadEvents(); $("#tab-notes").scrollTop = 0; }
   if (name === "plan") loadPlans();
   $("#settings-btn").hidden = true;
+  $("#history-btn").hidden = !(name === "plan" && feature("plan_history"));
   if (name === "profile") { closeSub(); loadProfile(); }
   if (name === "chat") scrollBottom(true);
   markSeen(name);
