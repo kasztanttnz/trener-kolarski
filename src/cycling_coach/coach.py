@@ -483,10 +483,11 @@ def _feature_notes() -> str:
     flags = devmode.flags()
     notes = []
     if flags.get("outdoor_steps"):
-        notes.append("Outdoor rides are structured too: the athlete rides them by the numbers (power/HR on the Edge). "
-                     "Always pass `steps` to save_plan for outdoor sessions (warm-up, Z2 blocks, efforts, cool-down), "
-                     "so the app draws them like trainer workouts. Planned outdoor sessions without steps: add them "
-                     "(save_plan again with the same text) when you touch the plan.")
+        notes.append("Every ride gets `steps` in save_plan - outdoor, optional and simple ones too (a plain 45 min Z2 "
+                     "is one interval step at its %FTP range), so the app always draws the workout. The athlete rides "
+                     "outdoors by the numbers (power/HR on the Edge). For ranges like 75-90 min use the upper end and "
+                     "mention the range in the step note. Only rest days have no steps. Planned rides without steps: "
+                     "add them (save_plan again with the same text) when you touch the plan.")
     return ("\n\n## Extra rules\n" + "\n".join(f"- {n}" for n in notes)) if notes else ""
 
 

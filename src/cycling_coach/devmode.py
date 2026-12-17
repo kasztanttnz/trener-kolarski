@@ -54,7 +54,7 @@ FEATURES: dict[str, tuple[str, str]] = {
     "dark_mode": ("Tryb ciemny", "Ustawienia → Wygląd: jasny, ciemny albo jak w systemie telefonu."),
     "plan_conditions": ("Warunki w planie", "Plan → szczegóły treningu: zdania „Jeśli…” w osobnych polach; spełnione zwijają się do ✓."),
     "plan_done": ("Zrobione w planie", "Plan pokazuje też miniony tydzień; dni z jazdą mają ✓ i są zwinięte."),
-    "outdoor_steps": ("Wykres dla jazd na zewnątrz", "Trener zapisuje treningi na zewnątrz jako kroki (moc/tętno), więc mają wykres jak trenażer."),
+    "outdoor_steps": ("Wykres dla każdego treningu", "Trener zapisuje każdą jazdę jako kroki (też na zewnątrz i proste Z2), więc każda ma wykres."),
     "plan_history": ("Historia treningów", "Plan → przycisk Historia: jazdy z wykresem i podsumowaniem trenera. Profil pokazuje od razu, co trener o Tobie wie."),
     "center_popups": ("Okienka na środku", "Dzisiaj → HRV, tętno, sen, obciążenie, status: szczegóły otwierają się na środku ekranu, nie od dołu."),
     "vo2max_detail": ("VO2max: wykres i opis", "Dzisiaj → kafelek VO2max otwiera wykres (2 tygodnie / miesiąc / 3 miesiące) i wyjaśnienie. Status treningowy zajmuje pół szerokości."),
