@@ -85,9 +85,9 @@ td:first-child { width: 30%; font-weight: 600; }
     <ul>
       <li><b>Komputer z macOS albo Windows 10/11</b>, który może zostać włączony i podłączony do prądu – trener działa, dopóki komputer nie śpi.</li>
       <li><b>iPhone'a</b> z iOS 16.4 lub nowszym.</li>
-      <li><b>Plan Claude Pro lub Max</b> na Twoim koncie – <b>albo klucz API</b> od osoby, która udostępnia Ci aplikację. Darmowy plan nie wystarczy.</li>
+      <li><b>Plan Claude Pro lub Max</b> na Twoim koncie – <b>chyba że</b> dostałeś zip od osoby, która udostępnia Ci aplikację (wtedy trener działa na jej dostępie). Darmowy plan nie wystarczy.</li>
       <li>Konto <b>Garmin Connect</b> i/lub <b>Strava</b>. Opcjonalnie TrainingPeaks.</li>
-      <li>Dostęp do strony <b>github.com/kasztanttnz/trener-kolarski</b> (albo plik zip od osoby, która Ci go udostępnia).</li>
+      <li><b>Plik zip</b> od osoby, która udostępnia Ci aplikację – albo stronę <b>github.com/kasztanttnz/trener-kolarski</b>.</li>
     </ul>
   </div>
 
@@ -106,7 +106,7 @@ td:first-child { width: 30%; font-weight: 600; }
 <section class="part">
   <div class="part-head"><span class="n">1</span><h2>Pobierz i rozpakuj</h2><span class="where">komputer</span></div>
   <ol class="steps">
-    <li>Pobierz aplikację: otwórz <a href="https://github.com/kasztanttnz/trener-kolarski">github.com/kasztanttnz/trener-kolarski</a> → zielony przycisk <span class="ui">Code</span> → <span class="ui">Download ZIP</span>. (Albo użyj pliku zip, który dostałeś.)</li>
+    <li><b>Dostałeś plik zip od osoby, która udostępnia Ci aplikację?</b> Użyj go – trener będzie od razu podłączony i nie potrzebujesz własnego planu Claude. W przeciwnym razie pobierz aplikację z <a href="https://github.com/kasztanttnz/trener-kolarski">github.com/kasztanttnz/trener-kolarski</a> → zielony przycisk <span class="ui">Code</span> → <span class="ui">Download ZIP</span>.</li>
     <li>Rozpakuj go: <span class="tag">macOS</span> kliknij dwukrotnie; <span class="tag win">Windows</span> prawy przycisk →
       <span class="ui">Wyodrębnij wszystko</span> → <span class="ui">Wyodrębnij</span>.</li>
     <li>W rozpakowanym folderze są dwa instalatory: <b>Zainstaluj trenera (Mac)</b> i <b>Zainstaluj trenera (Windows)</b>.
@@ -164,11 +164,11 @@ td:first-child { width: 30%; font-weight: 600; }
 
 <section class="part">
   <div class="part-head"><span class="n">5</span><h2>Konto Claude – trener na Twoim planie</h2><span class="where">aplikacja</span></div>
-  <div class="ok"><b>Dostałeś klucz API od osoby, która udostępniła Ci aplikację?</b>
-    <b>Profil → Konto Claude → <span class="ui">Mam klucz API od osoby, która udostępniła mi aplikację</span></b> → wklej klucz
-    (zaczyna się od <code>sk-ant-api</code>) → <span class="ui">Zapisz klucz</span>. Gotowe – trener działa na koncie tej osoby
-    i nie potrzebujesz własnego planu Claude, więc resztę tej części pomiń. Klucza nie udostępniaj dalej.
-    Gdy okres próbny się skończy, usuń klucz (<span class="ui">Usuń klucz API</span>) i zaloguj się swoim planem, jak opisano niżej.</div>
+  <div class="ok"><b>Instalowałeś z pliku zip od osoby, która udostępniła Ci aplikację?</b>
+    Trener jest już podłączony – instalator napisał „Trener podłączony”, a w <b>Profil → Konto Claude</b> widać
+    <span class="ui">Trener używa klucza API</span>. <b>Pomiń tę część.</b>
+    Gdy ta osoba wyłączy dostęp, trener napisze o tym na czacie. Wtedy: <span class="ui">Usuń klucz API</span> → zaloguj się swoim planem, jak niżej.
+    (Jeśli dostałeś sam klucz zamiast zipa: Profil → Konto Claude → <span class="ui">Mam klucz API od osoby, która udostępniła mi aplikację</span>.)</div>
   <table class="plans">
     <tr><th>Plan Claude</th><th>Czy trener zadziała?</th></tr>
     <tr><td>Free (darmowy)</td><td><b>Nie.</b> Trener działa przez Claude Code, który wymaga płatnego planu.</td></tr>
@@ -231,6 +231,8 @@ td:first-child { width: 30%; font-weight: 600; }
     <tr><th>Problem</th><th>Co zrobić</th></tr>
     <tr><td>Aplikacja na telefonie się nie otwiera</td><td>Czy komputer jest włączony, nie śpi i Tailscale jest zalogowany?
       Jeśli tak – <b>uruchom instalator ponownie</b> (część 2). Naprawia usługę i adres.</td></tr>
+    <tr><td>„Dostęp przez klucz API wygasł”</td><td>Osoba, która udostępniła Ci aplikację, wyłączyła dostęp. Profil → Konto Claude →
+      <span class="ui">Usuń klucz API</span> → zaloguj się swoim planem Pro lub Max (część 5). Czat, plan i dane zostają.</td></tr>
     <tr><td>Trener nie odpowiada / błąd Claude</td><td>Profil → Konto Claude: czy jesteś zalogowany? Jeśli pisze o limicie – poczekaj na odnowienie planu.</td></tr>
     <tr><td>Brak danych z Garmina</td><td>Profil → Garmin Connect → Rozłącz i połącz ponownie.</td></tr>
     <tr><td>Nie przychodzą powiadomienia</td><td>Aplikacja otwierana z ikony, nie z Safari? iOS 16.4+? Ustawienia iPhone'a → Powiadomienia → Trener: włączone?</td></tr>

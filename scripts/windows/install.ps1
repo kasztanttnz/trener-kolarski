@@ -75,6 +75,8 @@ Ok "Claude Code jest gotowy (konto podłączysz w aplikacji)"
 
 # 5. The app
 Bold "5/7 Aplikacja"
+$Src = $App  # where the installer was started from (e.g. the unzipped package, which may contain klucz-api.txt)
+$ApiReady = $false
 if ($RepoUrl -and -not (Test-Path "$App\.git")) {
     $target = "$env:USERPROFILE\trener"
     if (-not (Test-Path "$target\.git")) {
@@ -92,6 +94,13 @@ uv run --quiet coach setup | Out-Null
 if ($LASTEXITCODE -ne 0) { Fail "Przygotowanie aplikacji się nie udało." }
 powershell -NoProfile -ExecutionPolicy Bypass -File "$App\scripts\windows\install-service.ps1" | Out-Null
 Ok "Aplikacja działa w tle (folder: $App)"
+# A private package from the organiser may contain an API key: connect it, then remove the file.
+if (Test-Path "$Src\klucz-api.txt") {
+    uv run --quiet coach set-api-key "$Src\klucz-api.txt" *> $null
+    if ($LASTEXITCODE -eq 0) { Ok "Trener podłączony (dostęp od osoby, która udostępniła Ci aplikację)"; $ApiReady = $true }
+    else { Info "Klucz API z paczki nie działa – zaloguj się swoim kontem w Profil → Konto Claude." }
+    Remove-Item -Force "$Src\klucz-api.txt", "$App\klucz-api.txt" -ErrorAction SilentlyContinue
+}
 
 # 6. Public HTTPS address for the iPhone
 Bold "6/7 Adres dla iPhone'a"
@@ -128,7 +137,8 @@ Ok "Gotowe"
 
 Bold "Co dalej (w aplikacji, która właśnie się otworzyła):"
 Info "1. Profil → Hasło i urządzenia: ustaw hasło."
-Info "2. Profil → Konto Claude: wklej klucz API, jeśli go dostałeś, albo otwórz PowerShell, wpisz claude setup-token i wklej token."
+if ($ApiReady) { Info "2. Konto Claude jest już podłączone – nic nie musisz robić." }
+else { Info "2. Profil → Konto Claude: wklej klucz API, jeśli go dostałeś, albo otwórz PowerShell, wpisz claude setup-token i wklej token." }
 Info "3. Profil: połącz Garmin i/lub Stravę."
 Info "4. Na iPhonie otwórz w Safari: $url"
 Info "   → zaloguj się hasłem → Udostępnij → Do ekranu początkowego."

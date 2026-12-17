@@ -64,6 +64,7 @@ ok "Claude Code jest gotowy (konto podłączysz w aplikacji)"
 
 # 5. The app
 bold "5/7 Aplikacja"
+SRC="$APP"  # where the installer was started from (e.g. the unzipped package, which may contain klucz-api.txt)
 if [ -n "$REPO_URL" ] && [ ! -d "$APP/.git" ]; then
   # A copy from a zip: use an auto-updating copy from the shared repository instead.
   if [ ! -d "$HOME/trener/.git" ]; then
@@ -79,6 +80,16 @@ cd "$APP" || fail "Brak folderu aplikacji."
 uv run --quiet coach setup >/dev/null || fail "Przygotowanie aplikacji się nie udało."
 scripts/install-mac-service.sh >/dev/null || fail "Nie udało się uruchomić usługi."
 ok "Aplikacja działa w tle (folder: $APP)"
+# A private package from the organiser may contain an API key: connect it, then remove the file.
+if [ -f "$SRC/klucz-api.txt" ]; then
+  if uv run --quiet coach set-api-key "$SRC/klucz-api.txt" >/dev/null 2>&1; then
+    ok "Trener podłączony (dostęp od osoby, która udostępniła Ci aplikację)"
+    API_READY=1
+  else
+    info "Klucz API z paczki nie działa – zaloguj się swoim kontem w Profil → Konto Claude."
+  fi
+  rm -f "$SRC/klucz-api.txt" "$APP/klucz-api.txt"
+fi
 
 # 6. Public HTTPS address for the iPhone
 bold "6/7 Adres dla iPhone'a"
@@ -116,7 +127,11 @@ ok "Gotowe"
 
 bold "Co dalej (w aplikacji, która właśnie się otworzyła):"
 info "1. Profil → Hasło i urządzenia: ustaw hasło."
-info "2. Profil → Konto Claude: zaloguj się swoim planem Pro lub Max albo wklej klucz API, jeśli go dostałeś."
+if [ -n "${API_READY:-}" ]; then
+  info "2. Konto Claude jest już podłączone – nic nie musisz robić."
+else
+  info "2. Profil → Konto Claude: zaloguj się swoim planem Pro lub Max albo wklej klucz API, jeśli go dostałeś."
+fi
 info "3. Profil: połącz Garmin i/lub Stravę."
 info "4. Na iPhonie otwórz w Safari: $URL"
 info "   → zaloguj się hasłem → Udostępnij → Do ekranu początkowego."

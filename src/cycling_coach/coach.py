@@ -630,7 +630,10 @@ def run(kind: str = "chat") -> str:
             fallbacks="default",
             max_iterations=30,
         )
-        final = runner.until_done()
+        try:
+            final = runner.until_done()
+        except anthropic.APIStatusError as exc:
+            raise RuntimeError(_explain_api_error(exc)) from exc
         if final.stop_reason == "refusal":
             reply = "Nie mogę odpowiedzieć na tę wiadomość. Spróbuj ująć to inaczej."
         else:
@@ -640,6 +643,22 @@ def run(kind: str = "chat") -> str:
         log.info("coach run %s: stop=%s usage=%s", kind, final.stop_reason, final.usage)
         db.add_message("coach", reply, kind)
         return reply
+
+
+def _explain_api_error(exc: Exception) -> str:
+    """Polish message for API failures; a key given by someone else gets advice on what to do when it stops working."""
+    shared = bool(db.get_kv("api_key"))
+    text = str(exc).lower()
+    after = (" Jeśli masz własny plan Claude Pro lub Max: Profil → Konto Claude → Usuń klucz API, a potem Zaloguj do Claude."
+             if shared else "")
+    if isinstance(exc, (anthropic.AuthenticationError, anthropic.PermissionDeniedError)):
+        return ("Dostęp przez klucz API wygasł albo został wyłączony przez osobę, która udostępniła Ci aplikację." if shared
+                else "Klucz API jest nieprawidłowy albo został usunięty.") + after
+    if "credit balance" in text or "usage limit" in text or "spend" in text:
+        return "Na koncie, z którego korzysta klucz API, skończył się budżet." + after
+    if isinstance(exc, anthropic.RateLimitError):
+        return "Za dużo zapytań naraz - trener odpowie za chwilę. Spróbuj ponownie za minutę."
+    return f"Błąd Claude API: {str(exc)[:200]}"
 
 
 def morning_report() -> str:

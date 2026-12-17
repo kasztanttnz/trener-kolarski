@@ -4,7 +4,14 @@
 # screenshots, the virtualenv, git and editor files. The recipient runs `uv run coach setup` for their own.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-OUT="dist/trener-$(date +%Y-%m-%d).zip"
+# --with-key: add the shared Claude API key from .share-key (private, never committed) as klucz-api.txt,
+# so the installer connects the coach on its own. Send such a package only privately.
+WITH_KEY=""
+[ "${1:-}" = "--with-key" ] && WITH_KEY=1
+if [ -n "$WITH_KEY" ] && ! grep -qE '^sk-ant-api' .share-key 2>/dev/null; then
+  echo "Brak klucza: skopiuj klucz API z console.anthropic.com i uruchom:  pbpaste > .share-key && chmod 600 .share-key"; exit 1
+fi
+OUT="dist/trener-$(date +%Y-%m-%d)${WITH_KEY:+-z-kluczem}.zip"
 mkdir -p dist
 rm -f "$OUT"
 zip -qr "$OUT" \
@@ -14,6 +21,10 @@ zip -qr "$OUT" \
   README.md INSTALL-PL.md Dockerfile docker-compose.yml Caddyfile .gitignore .dockerignore \
   -x '*/__pycache__/*' '*.pyc' '*.DS_Store' 'scripts/make_share.sh'
 [ -f "docs/Instrukcja instalacji.pdf" ] && zip -qj "$OUT" "docs/Instrukcja instalacji.pdf"
+if [ -n "$WITH_KEY" ]; then
+  TMPK="$(mktemp -d)"; tr -d ' \r\n' < .share-key > "$TMPK/klucz-api.txt"
+  (cd "$TMPK" && zip -q "$OLDPWD/$OUT" klucz-api.txt); rm -rf "$TMPK"
+fi
 
 # Safety check: refuse to finish if anything private slipped in.
 TOKEN=$(grep -E '^COACH_APP_TOKEN=' .env 2>/dev/null | cut -d= -f2- || true)

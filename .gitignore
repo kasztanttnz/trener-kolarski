@@ -7,3 +7,6 @@ dist/
 .DS_Store
 .claude/
 screenshots/
+# private: the shared API key (never in the repository)
+.share-key
+klucz-api.txt

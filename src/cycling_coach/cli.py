@@ -95,6 +95,16 @@ def cmd_serve(args: argparse.Namespace) -> None:
     uvicorn.run("cycling_coach.server:app", host=args.host or settings.host, port=args.port or settings.port)
 
 
+def cmd_set_api_key(args: argparse.Namespace) -> None:
+    from pathlib import Path
+    from . import claude_code
+    try:
+        st = claude_code.save_api_key(Path(args.file).read_text(encoding="utf-8").strip())
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"Nie udało się zapisać klucza: {exc}")
+    print(f"Klucz API zapisany (…{st['key_end']}). Trener działa na modelu {st['model_name']}.")
+
+
 def cmd_update(args: argparse.Namespace) -> None:
     from . import updates
     info = updates.check()
@@ -150,6 +160,9 @@ def main() -> None:
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("setup", help="create .env with an app token and generate push keys").set_defaults(fn=cmd_setup)
     sub.add_parser("set-password", help="set or reset the app password").set_defaults(fn=cmd_set_password)
+    k = sub.add_parser("set-api-key", help="use a Claude API key from a file (e.g. klucz-api.txt from a shared package)")
+    k.add_argument("file")
+    k.set_defaults(fn=cmd_set_api_key)
     sub.add_parser("garmin-login", help="log in to Garmin once (supports MFA) and save tokens").set_defaults(fn=cmd_garmin_login)
     sub.add_parser("garmin-test", help="check Garmin data access").set_defaults(fn=cmd_garmin_test)
     s = sub.add_parser("serve", help="run the web app + scheduler")
