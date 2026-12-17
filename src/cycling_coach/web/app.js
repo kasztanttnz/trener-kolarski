@@ -1068,7 +1068,7 @@ async function loadPlans() {
       verdict = r >= 0.75 || (!total && !planned) ? "ok" : r >= 0.4 ? "part" : "bad";
     } else if (showDone && p.date < today && !rest) verdict = "missed";
     const V = { ok: ["✓", "Zrobione"], part: ["!", "Zrobione częściowo"], bad: ["✕", "Zrobione dużo krócej niż w planie"], missed: ["✕", "Nie zrobione"] };
-    const icon = verdict ? `<span class="verdict v-${verdict}" role="img" aria-label="${V[verdict][1]}">${V[verdict][0]}</span>` : "";
+    const icon = verdict ? `<span class="plan-verdict v-${verdict}" role="img" aria-label="${V[verdict][1]}">${V[verdict][0]}</span>` : "";
     const compact = !!verdict;
     return `<details class="plan-day ${p.date === today ? "today" : ""} ${compact ? "compact" : ""} ${verdict === "missed" ? "missed" : ""}">
       <summary>

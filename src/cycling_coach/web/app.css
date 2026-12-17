@@ -721,8 +721,8 @@ details.plan-day.compact.today .plan-date { padding: 5px 0; border-radius: 10px;
 details.plan-day.compact .title { font-size: 16px; line-height: 1.35; color: var(--muted); font-weight: 600; }
 details.plan-day.compact > summary > .chev { margin-top: 0; }
 details.plan-day.compact[open] > summary > .chev { margin-top: 6px; }
-.verdict { display: inline-block; width: 19px; height: 19px; border-radius: 50%; margin: 1px 0 0 7px; vertical-align: top;
+.plan-verdict { display: inline-block; width: 19px; height: 19px; border-radius: 50%; margin: 1px 0 0 7px; vertical-align: top;
   font: 800 12px/19px var(--body); text-align: center; color: #fff; }
-.verdict.v-ok { background: var(--green); }
-.verdict.v-part { background: var(--amber); }
-.verdict.v-bad, .verdict.v-missed { background: var(--red); }
+.plan-verdict.v-ok { background: var(--green); }
+.plan-verdict.v-part { background: var(--amber); }
+.plan-verdict.v-bad, .plan-verdict.v-missed { background: var(--red); }
