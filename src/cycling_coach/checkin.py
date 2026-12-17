@@ -21,7 +21,7 @@ from .config import settings
 log = logging.getLogger(__name__)
 
 # The author's coach (its public Tailscale address); check-ins go to /api/checkin there.
-REPORT_URL = ""  # set once the author's Mac has a neutral Tailscale name
+REPORT_URL = "https://ttnz-coach.taile28c64.ts.net"
 MAX_INSTALLS = 50
 
 
