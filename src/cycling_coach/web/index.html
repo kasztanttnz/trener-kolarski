@@ -112,6 +112,7 @@
         <ul class="menu">
           <li><button data-sub="push"><span class="m-t">Powiadomienia</span><span class="m-s" id="st-push"></span><span class="chev-r" aria-hidden="true"></span></button></li>
           <li><button data-sub="security"><span class="m-t">Hasło i urządzenia</span><span class="m-s" id="st-security"></span><span class="chev-r" aria-hidden="true"></span></button></li>
+          <li id="li-theme" hidden><button data-sub="theme"><span class="m-t">Wygląd</span><span class="m-s" id="st-theme"></span><span class="chev-r" aria-hidden="true"></span></button></li>
           <li id="li-stats"><button data-sub="stats"><span class="m-t">Statystyki dla autora</span><span class="m-s" id="st-stats"></span><span class="chev-r" aria-hidden="true"></span></button></li>
           <li><button data-sub="dev"><span class="m-t">Tryb deweloperski</span><span class="m-s" id="st-dev"></span><span class="chev-r" aria-hidden="true"></span></button></li>
         </ul>
@@ -165,6 +166,14 @@
         <p class="muted small" id="dev-count"></p>
         <button id="logout-all" class="danger small-btn">Wyloguj wszystkie urządzenia</button>
       </div>
+    </section>
+    <section class="subpage" id="sub-theme" data-parent="settings" data-title="Wygląd" hidden>
+      <div class="choice-list" role="radiogroup" aria-label="Wygląd aplikacji">
+        <button class="choice theme-choice" role="radio" data-theme-pick="auto"><b>Jak w telefonie</b><small>Jasny w dzień, ciemny, gdy telefon ma tryb ciemny.</small></button>
+        <button class="choice theme-choice" role="radio" data-theme-pick="light"><b>Jasny</b><small>Zawsze jasne tło.</small></button>
+        <button class="choice theme-choice" role="radio" data-theme-pick="dark"><b>Ciemny</b><small>Zawsze ciemne tło, wygodne wieczorem.</small></button>
+      </div>
+      <p class="muted small">Ustawienie dotyczy tego urządzenia.</p>
     </section>
     <section class="subpage" id="sub-stats" data-parent="settings" data-title="Statystyki dla autora" hidden>
       <p class="muted">Raz dziennie aplikacja wysyła autorowi krótką informację, żeby wiedział, ile osób korzysta z trenera i jak często. Bez lokalizacji, e-maila i danych treningowych.</p>

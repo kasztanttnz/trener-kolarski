@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import os
 import platform
 import re
@@ -45,6 +46,33 @@ def unlock(password: str) -> None:
 
 def lock() -> None:
     db.delete_kv("dev_mode")
+
+
+# --- unreleased features: visible only with developer mode on, each with its own switch -----------------------------
+# New work goes here first. "Releasing" a feature = adding its key to RELEASED, which turns it on for everyone.
+FEATURES: dict[str, tuple[str, str]] = {
+    "dark_mode": ("Tryb ciemny", "Ustawienia → Wygląd: jasny, ciemny albo jak w systemie telefonu."),
+}
+RELEASED: set[str] = set()
+
+
+def _feature_switches() -> dict[str, bool]:
+    raw = db.get_kv("dev_features")
+    return json.loads(raw) if raw else {}
+
+
+def flags() -> dict[str, bool]:
+    """Which features this install shows: released ones always; the others only in developer mode (on by default)."""
+    dev, switches = enabled(), _feature_switches()
+    return {k: k in RELEASED or (dev and switches.get(k, True)) for k in FEATURES}
+
+
+def set_feature(key: str, on: bool) -> None:
+    if key not in FEATURES:
+        raise KeyError(key)
+    switches = _feature_switches()
+    switches[key] = on
+    db.set_kv("dev_features", json.dumps(switches))
 
 
 def _log_path():
@@ -115,6 +143,8 @@ def info() -> dict[str, Any]:
         "usage_today": _usage_today(lines),
         "log": log_tail,
         "users": checkin.users(),
+        "features": [{"key": k, "title": t, "desc": d, "released": k in RELEASED, "on": flags()[k]}
+                     for k, (t, d) in FEATURES.items()],
         "home": checkin.is_home(),
     }
 

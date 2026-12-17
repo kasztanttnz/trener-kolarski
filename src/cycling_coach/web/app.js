@@ -10,6 +10,37 @@ const allMessages = [];
 function storageGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
 function storageSet(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} }
 
+// --- unreleased features: shown only with developer mode on (the server decides; cached so the theme applies at once) ---
+let FEATURES = {};
+try { FEATURES = JSON.parse(storageGet("features") || "{}"); } catch { FEATURES = {}; }
+const feature = (k) => !!FEATURES[k];
+async function loadFeatures() {
+  try { FEATURES = await api("/api/features"); storageSet("features", JSON.stringify(FEATURES)); } catch { return; }
+  applyTheme();
+  const li = document.getElementById("li-theme");
+  if (li) li.hidden = !feature("dark_mode");
+}
+
+// --- appearance: light / dark / like the phone (per device) ---
+const THEMES = { auto: "Jak w telefonie", light: "Jasny", dark: "Ciemny" };
+function themePref() { return THEMES[storageGet("theme")] ? storageGet("theme") : "auto"; }
+function applyTheme() {
+  const root = document.documentElement;
+  if (feature("dark_mode")) root.dataset.theme = themePref(); else delete root.dataset.theme;
+  const dark = root.dataset.theme === "dark" || (root.dataset.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0E151C" : "#F5F7F9");
+  document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", dark ? "dark" : "light");
+  document.querySelectorAll("[data-theme-pick]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.themePick === themePref())));
+  const st = document.getElementById("st-theme");
+  if (st) st.textContent = THEMES[themePref()];
+}
+applyTheme();
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-theme-pick]");
+  if (b) { storageSet("theme", b.dataset.themePick); applyTheme(); }
+});
+
 let appVersion = "", newVersion = false;
 // After an update the server reports a new version; reload when nothing is being typed or shown in a sheet.
 function reloadIfUpdated() {
@@ -1124,7 +1155,7 @@ async function loadDev() {
     $("#dev-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const btn = e.target.querySelector("button"); btn.disabled = true;
-      try { await api("/api/dev/unlock", { method: "POST", body: JSON.stringify({ password: $("#dev-pw").value }) }); loadDev(); }
+      try { await api("/api/dev/unlock", { method: "POST", body: JSON.stringify({ password: $("#dev-pw").value }) }); loadDev(); loadFeatures(); }
       catch (err) { $("#dev-err").textContent = err.message; $("#dev-err").hidden = false; btn.disabled = false; }
     });
     return;
@@ -1140,6 +1171,10 @@ async function loadDev() {
     <div class="panel"><h3>Tokeny dzisiaj</h3><dl class="dev-grid">
       ${row("Zapytania", num(u.runs))}${row("Wejście", k(u.in))}${row("Cache odczyt", k(u.cache_read))}
       ${row("Cache zapis", k(u.cache_write))}${row("Wyjście", k(u.out))}</dl></div>
+    <div class="panel"><h3>Nowe funkcje</h3>
+      <p class="muted small">Widzisz je tylko Ty (w trybie deweloperskim). Pozostali zobaczą je dopiero po wydaniu.</p>
+      <div class="toggles">${d.features.map((f) => `<label class="toggle"><span><b>${esc(f.title)}</b>${f.released ? " <small class=\"muted\">wydane</small>" : ""}<br><small class="muted">${esc(f.desc)}</small></span>
+        <input type="checkbox" role="switch" data-feature="${esc(f.key)}" ${f.on ? "checked" : ""} ${f.released ? "disabled" : ""}><i aria-hidden="true"></i></label>`).join("") || '<p class="muted">Brak niewydanych zmian.</p>'}</div></div>
     <div class="panel"><h3>Użytkownicy: ${d.users.length}</h3>
       <ul class="dev-users">${d.users.map((u) => `<li><div><strong>${u.me ? "Ty" : esc(u.name || "Bez imienia")}</strong>
         <span class="muted small">${esc(u.claude)} · wersja ${esc(u.version)}</span></div>
@@ -1160,7 +1195,11 @@ async function loadDev() {
     <button class="danger" id="dev-off">Wyłącz tryb deweloperski</button>`;
   const log = box.querySelector(".dev-log"); log.scrollTop = log.scrollHeight;
   $("#dev-refresh").addEventListener("click", loadDev);
-  $("#dev-off").addEventListener("click", async () => { await api("/api/dev/lock", { method: "POST" }); loadDev(); });
+  $("#dev-off").addEventListener("click", async () => { await api("/api/dev/lock", { method: "POST" }); loadDev(); loadFeatures(); });
+  box.querySelectorAll("[data-feature]").forEach((c) => c.addEventListener("change", async () => {
+    await api("/api/dev/features", { method: "POST", body: JSON.stringify({ key: c.dataset.feature, on: c.checked }) });
+    loadFeatures();
+  }));
   box.querySelectorAll("[data-forget]").forEach((b) => b.addEventListener("click", () => confirmClick(b, "Na pewno?", async () => {
     await api(`/api/dev/users/${b.dataset.forget}`, { method: "DELETE" }); loadDev();
   })));
@@ -1205,6 +1244,7 @@ function showSub(name, push = true, then = null) {
   if (name === "tp") loadTP();
   if (name === "dev") loadDev();
   if (name === "stats") loadStats();
+  if (name === "theme") applyTheme();
   if (push) history.pushState({ sub: name }, "");
 }
 function closeSub() {
@@ -1539,6 +1579,7 @@ $("#login-switch").addEventListener("click", () => loginMode($("#login-form").hi
 async function start() {
   $("#login").hidden = true; $("#app").hidden = false;
   $("#messages").innerHTML = ""; allMessages.length = 0; lastId = 0;
+  loadFeatures();
   showTab(startTab);
   if (stravaResult === "ok") flash("Połączono ze Stravą. Pobieram ostatnie treningi…");
   if (stravaResult === "error") flash(`Strava: ${hashParams.get("msg") || "nie udało się połączyć."}`, true);

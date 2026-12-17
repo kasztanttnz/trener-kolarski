@@ -566,6 +566,22 @@ def dev_run(action: str) -> dict[str, Any]:
     return {"ok": f"Uruchomiono: {title}"}
 
 
+@app.get("/api/features", dependencies=[Depends(require_token)])
+def features() -> dict[str, bool]:
+    return devmode.flags()
+
+
+@app.post("/api/dev/features", dependencies=[Depends(require_token)])
+def dev_feature(body: dict[str, Any]) -> dict[str, Any]:
+    if not devmode.enabled():
+        raise HTTPException(403, "Tryb deweloperski jest wyłączony.")
+    try:
+        devmode.set_feature(str(body.get("key")), bool(body.get("on")))
+    except KeyError:
+        raise HTTPException(404, "Nieznana funkcja.")
+    return devmode.info()
+
+
 @app.delete("/api/dev/users/{iid}", dependencies=[Depends(require_token)])
 def dev_forget_user(iid: str) -> dict[str, Any]:
     if not devmode.enabled():
