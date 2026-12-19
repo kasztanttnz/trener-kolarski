@@ -14,6 +14,9 @@ function storageSet(k, v) { try { v === null ? localStorage.removeItem(k) : loca
 let FEATURES = {};
 try { FEATURES = JSON.parse(storageGet("features") || "{}"); } catch { FEATURES = {}; }
 const feature = (k) => !!FEATURES[k];
+// The dark looks share one structure: "glow" (glass, colour) and "lime" (black, one lime accent) on top of it.
+const uiLime = () => feature("lime_ui");
+const uiGlow = () => feature("glow_ui") || uiLime();
 async function loadFeatures() {
   try { FEATURES = await api("/api/features"); storageSet("features", JSON.stringify(FEATURES)); } catch { return; }
   applyTheme();
@@ -30,9 +33,10 @@ function applyTheme() {
   const root = document.documentElement;
   if (feature("dark_mode")) root.dataset.theme = themePref(); else delete root.dataset.theme;
   root.classList.toggle("center-popups", feature("center_popups"));
-  root.classList.toggle("glow", feature("glow_ui"));
-  const dark = feature("glow_ui") || root.dataset.theme === "dark" || (root.dataset.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", feature("glow_ui") ? "#0A0C1B" : dark ? "#0E151C" : "#F5F7F9");
+  root.classList.toggle("glow", uiGlow());
+  root.classList.toggle("lime", uiLime());
+  const dark = uiGlow() || root.dataset.theme === "dark" || (root.dataset.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", uiLime() ? "#0D0E10" : uiGlow() ? "#0A0C1B" : dark ? "#0E151C" : "#F5F7F9");
   document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", dark ? "dark" : "light");
   document.querySelectorAll("[data-theme-pick]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.themePick === themePref())));
   const st = document.getElementById("st-theme");
@@ -504,6 +508,23 @@ function glowHero(s, h, advice, tone) {
     <span class="hero-state tone-${tone}"><i></i>${word}</span>
     <h2>${esc(advice)}</h2></section>`;
 }
+function limeHero(s, advice, tone) {
+  const n = 1100, R = 118, C = 140, dots = [];
+  const golden = Math.PI * (3 - Math.sqrt(5)), p = Math.max(0.15, Math.min(1, (s.readiness_score || 0) / 10));
+  for (let i = 0; i < n; i++) {  // points on a sphere (Fibonacci), right half only, nearer ones brighter
+    const y = 1 - (i / (n - 1)) * 2, r = Math.sqrt(1 - y * y), th = golden * i, x = Math.cos(th) * r, z = Math.sin(th) * r;
+    if (x < 0) continue;
+    const wob = 1 + 0.05 * Math.sin(th * 3 + y * 5) + (i % 7 === 0 ? 0.12 * Math.random() : 0);
+    dots.push(`<circle cx="${(C + x * R * wob).toFixed(1)}" cy="${(C + y * R * wob).toFixed(1)}" r="${(0.7 + z * 0.6 + 0.4).toFixed(2)}" opacity="${(0.25 + 0.75 * (z * 0.5 + 0.5) * p).toFixed(2)}"/>`);
+  }
+  const word = { green: "gotowy", amber: "ostrożnie", red: "odpoczynek" }[tone] || "";
+  return `<section class="lime-hero">
+    <button class="lime-orb" data-hero-info aria-label="Gotowość ${s.readiness_score || "brak"} na 10, ${word}. Szczegóły" style="--p:${p}">
+      <span class="orb-glow" aria-hidden="true"></span>
+      <svg viewBox="0 0 ${2 * C} ${2 * C}" aria-hidden="true"><g class="orb-dots">${dots.join("")}</g></svg>
+      <span class="orb-num"><b>${s.readiness_score || "–"}</b><em>Gotowość</em><small>${word} · na 10</small></span></button>
+    <h2>${esc(advice)}</h2></section>`;
+}
 function openHeroInfo() {
   const s = todayData?.summary || {};
   const [tone] = STATUS[s.status] || ["green"];
@@ -579,7 +600,7 @@ async function loadToday() {
 
   if (s) {
     const [tone, label, advice] = STATUS[s.status] || ["green", s.status, ""];
-    html += feature("glow_ui") ? glowHero(s, t.sync?.health || {}, advice || label, tone) : `<section class="hero">${ringHTML(s.readiness_score, tone)}
+    html += uiLime() ? limeHero(s, advice || label, tone) : uiGlow() ? glowHero(s, t.sync?.health || {}, advice || label, tone) : `<section class="hero">${ringHTML(s.readiness_score, tone)}
       <div><h2>${esc(advice || label)}</h2></div></section>
       ${v2 && t.done ? "" : `<p class="verdict">${esc(s.verdict)}</p>`}`;
     html += reportFacts(v2 ? (s.metrics || []).filter((m) => !/^\s*(trening|tydzień)\s*:/i.test(m)) : s.metrics, t.sync?.health);
@@ -667,7 +688,8 @@ function dayTag(key, sel) {
 }
 
 const GLOW_STAGE = { deep_s: "#2C40B8", light_s: "#86A6FF", rem_s: "#5274F2", awake_s: "#CCD8FF" };
-const stageC = (k, c) => (feature("glow_ui") ? GLOW_STAGE[k] : c);
+const LIME_STAGE = { deep_s: "#5E7A16", light_s: "#C6F432", rem_s: "#93B828", awake_s: "#E9F7C0" };
+const stageC = (k, c) => (uiLime() ? LIME_STAGE[k] : uiGlow() ? GLOW_STAGE[k] : c);
 function sleepChart(h, hist) {
   const sel = trendSel.sleep, past = sel && !isToday(sel);
   const d = past ? dayRow(hist, sel) : h;
@@ -872,7 +894,7 @@ function infoSheet(key) {
   const scale = i.scale ? `<h3>Skala</h3><ul class="info-scale">${i.scale.map(([lo, hi, w]) =>
     `<li class="${n.v >= lo && n.v <= hi ? "now" : ""}"><span>${lo}–${hi}</span><b>${w}</b>${n.v >= lo && n.v <= hi ? `<em>Ty dziś</em>` : ""}</li>`).join("")}</ul>` : "";
   $("#info-body").innerHTML = `
-    ${feature("glow_ui") && i.scale ? `<div class="k sheet-k">${i.title}</div>${bigGauge({ v: n.v, min: 0, max: 100, unit: i.unit, word: n.word, tone: n.tone, tint: TINT[key] })}`
+    ${uiGlow() && i.scale ? `<div class="k sheet-k">${i.title}</div>${bigGauge({ v: n.v, min: 0, max: 100, unit: i.unit, word: n.word, tone: n.tone, tint: TINT[key] })}`
       : `<div class="info-head"><div><div class="k">${i.title}</div><b>${n.v}</b><small>${i.unit}</small></div><span class="pill tone-${n.tone}">${n.word}</span></div>`}
     ${n.sub ? `<p class="info-sub">${esc(n.sub)}</p>` : ""}
     <h3>Co to jest</h3><p>${i.what}</p>
@@ -991,7 +1013,8 @@ const TSTATUS = {
 };
 const GLOW_ST = { "#8A4FD8": "#B4A2FF", "#1F9D6B": "#7EE2B8", "#C9A400": "#F5C07A", "#2E8FD8": "#7FB2FF", "#E8772E": "#F4A988", "#D6453D": "#F38BA8", "#8A97A5": "#9AA3C7" };
 const tstatusRaw = (phrase) => TSTATUS[Object.keys(TSTATUS).find((k) => String(phrase || "").toUpperCase().startsWith(k))] || [String(phrase || "").replace(/_\d+$/, "").replace(/_/g, " ").toLowerCase(), "#8A97A5", ""];
-const tstatus = (phrase) => { const r = tstatusRaw(phrase); return feature("glow_ui") ? [r[0], GLOW_ST[r[1]] || r[1], r[2]] : r; };
+const LIME_ST = { "#8A4FD8": "#E9F7C0", "#1F9D6B": "#C6F432", "#C9A400": "#F2D16B", "#2E8FD8": "#C6F432", "#E8772E": "#F2D16B", "#D6453D": "#FF7A66", "#8A97A5": "#868A90" };
+const tstatus = (phrase) => { const r = tstatusRaw(phrase); return uiLime() ? [r[0], LIME_ST[r[1]] || r[1], r[2]] : uiGlow() ? [r[0], GLOW_ST[r[1]] || r[1], r[2]] : r; };
 
 const FOCUS = [["load_low", "Niski aerobowy", "baza, strefa 1–2", "#33B5E5"], ["load_high", "Wysoki aerobowy", "tempo i próg, strefa 3–4", "#F08C2A"],
   ["load_anaer", "Beztlenowy", "VO2max i sprinty, strefa 5+", "#8A4FD8"]];
@@ -1119,10 +1142,14 @@ function halfGauge(m) {
   const pt = (v) => { const a = Math.PI * (1 - Math.max(0, Math.min(1, (v - min) / (max - min)))); return [cx + r * Math.cos(a), cy - r * Math.sin(a)]; };
   const arc = (a, b) => { const [x1, y1] = pt(a), [x2, y2] = pt(b); return `M${x1.toFixed(1)},${y1.toFixed(1)} A${r},${r} 0 0 1 ${x2.toFixed(1)},${y2.toFixed(1)}`; };
   const [vx, vy] = pt(m.v), id = `hgf${++hgSeq}`;
+  const ticks = Array.from({ length: 29 }, (_, i) => { const tv = min + (max - min) * i / 28, a = Math.PI * (1 - i / 28), r1 = r - 7, r2 = r + (i % 7 ? 5 : 8);
+    const cls = tv <= m.v ? "on" : m.lo != null && tv >= m.lo && tv <= m.hi ? "norm" : "";
+    return `<line class="${cls}" x1="${(cx + r1 * Math.cos(a)).toFixed(1)}" y1="${(cy - r1 * Math.sin(a)).toFixed(1)}" x2="${(cx + r2 * Math.cos(a)).toFixed(1)}" y2="${(cy - r2 * Math.sin(a)).toFixed(1)}"/>`; }).join("");
   return `<svg class="hgauge" viewBox="0 0 120 66" aria-hidden="true">
     <defs><linearGradient id="${id}g" x1="0" x2="120" y1="0" y2="0" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".2" stop-color="#fff"/><stop offset=".8" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
       <mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="66"><rect width="120" height="66" fill="url(#${id}g)"/></mask></defs>
+    <g class="hg-ticks">${ticks}</g>
     <g mask="url(#${id})"><path d="${arc(min, max)}" class="hg-track"/>${m.lo != null ? `<path d="${arc(m.lo, m.hi)}" class="hg-norm"/>` : ""}</g>
     <circle cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="7" class="hg-dot tone-${m.tone}"/>
     <text x="60" y="52" text-anchor="middle" class="hg-num">${m.v}</text><text x="60" y="64" text-anchor="middle" class="hg-unit">${m.unit}</text></svg>`;
@@ -1143,7 +1170,7 @@ function sparkTile(m) {
     <div class="k">${m.title}</div><div class="big">${m.v}<small>${m.unit}</small></div>
     <svg class="spark-svg" viewBox="0 0 ${W} ${H}" aria-hidden="true">
       ${m.lo != null ? `<rect x="0" y="${y(m.hi).toFixed(1)}" width="${W}" height="${(y(m.lo) - y(m.hi)).toFixed(1)}" rx="3" class="band"/>` : ""}
-      ${feature("glow_ui") ? `<defs><linearGradient id="sp${m.key}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" class="s0"/><stop offset="1" class="s1"/></linearGradient></defs>
+      ${uiGlow() ? `<defs><linearGradient id="sp${m.key}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" class="s0"/><stop offset="1" class="s1"/></linearGradient></defs>
         <path d="${line} L${x(last).toFixed(1)},${H} L${x(0).toFixed(1)},${H} Z" fill="url(#sp${m.key})" class="area"/>` : ""}
       <path d="${line}" class="line"/>${pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="${i === last ? 4.5 : 2.5}" class="${i === last ? `hg-dot tone-${m.tone}` : "dot"}"/>`).join("")}</svg>
     <div class="s spark-days"><span>${dayShort(pts[0].date)}</span><span>${isToday(pts[last].date) ? "dziś" : dayShort(pts[last].date)}</span></div></button>`;
@@ -1192,7 +1219,7 @@ function openMetric(key) {
   const m = metricState(key, todayData?.sync?.health || {}, todayData?.history || []);
   if (!m) return;
   const span = Math.max(10, Math.max(m.v, m.hi ?? m.v) - Math.min(m.v, m.lo ?? m.v));
-  const head = feature("glow_ui")
+  const head = uiGlow()
     ? `<div class="k sheet-k">${m.title}</div>${bigGauge({ v: m.v, min: Math.floor(Math.min(m.v, m.lo ?? m.v) - span * 0.6), max: Math.ceil(Math.max(m.v, m.hi ?? m.v) + span * 0.6),
         lo: m.lo, hi: m.hi, unit: m.unit, word: m.word, tone: m.tone, tint: TINT[key] })}`
     : `<div class="info-head"><div><div class="k">${m.title}</div><b>${m.v}</b><small>${m.unit}</small></div><span class="pill tone-${m.tone}">${m.word}</span></div>`;
@@ -1289,7 +1316,7 @@ function openRecovery() {
   if (!r) return;
   const hrs = Math.ceil(r.left / 60);
   const tone = r.left === 0 ? "green" : hrs > 48 ? "red" : hrs > 24 ? "amber" : "green";
-  openSheet(`${feature("glow_ui") ? `<div class="k sheet-k">Czas regeneracji</div>${bigGauge({ v: Math.min(72, r.left / 60), shown: r.left ? hrs : 0, min: 0, max: 72, unit: "h",
+  openSheet(`${uiGlow() ? `<div class="k sheet-k">Czas regeneracji</div>${bigGauge({ v: Math.min(72, r.left / 60), shown: r.left ? hrs : 0, min: 0, max: 72, unit: "h",
       word: r.left ? "do pełnej regeneracji" : "zregenerowany", tone, tint: `var(--${tone === "green" ? "teal" : tone === "amber" ? "gold" : "rose"})` })}`
     : `<div class="info-head"><div><div class="k">Czas regeneracji</div><b>${r.left ? hrs : 0}</b><small>h</small></div></div>`}
     <h3>Co to jest</h3><p>Garmin liczy, ile godzin organizm potrzebuje do pełnej regeneracji po ostatnich treningach. Po każdej jeździe czas rośnie, potem z godziny na godzinę spada – tak samo jak na zegarku. Dobry sen i spokojny dzień skracają go, stres i krótka noc wydłużają.</p>
