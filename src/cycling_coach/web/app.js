@@ -497,7 +497,7 @@ let todayData = null;
 function glowHero(s, h, advice, tone) {
   const C = 80, R = 68, W = 9, len = 2 * Math.PI * R, p = Math.max(0.02, Math.min(1, (s.readiness_score || 0) / 10));
   const word = { green: "gotowy", amber: "ostrożnie", red: "odpoczynek" }[tone] || "";
-  const col = { green: ["#C2F5DE", "#62D3A8", "#7EE2B8"], amber: ["#FCE6BC", "#E9A75A", "#F5C07A"], red: ["#FBCAD7", "#E8789A", "#F38BA8"] }[tone] || ["#B6AAFF", "#6A5BFF", "#9B8CFF"];
+  const col = { green: uiLime() ? ["#D6F8FF", "#3FBFE0", "#66E3FF"] : ["#C2F5DE", "#62D3A8", "#7EE2B8"], amber: ["#FCE6BC", "#E9A75A", "#F5C07A"], red: ["#FBCAD7", "#E8789A", "#F38BA8"] }[tone] || ["#B6AAFF", "#6A5BFF", "#9B8CFF"];
   return `<section class="glow-hero">
     <button class="ring glow-rings" data-hero-info aria-label="Gotowość ${s.readiness_score || "brak"} na 10. Szczegóły">
       <svg viewBox="0 0 ${2 * C} ${2 * C}"><defs><linearGradient id="hr0" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${col[0]}"/><stop offset="1" stop-color="${col[1]}"/></linearGradient></defs>
@@ -506,23 +506,6 @@ function glowHero(s, h, advice, tone) {
           stroke-dasharray="${len}" stroke-dashoffset="${len}" data-offset="${len * (1 - p)}"/></svg>
       <div class="ring-num"><b>${s.readiness_score || "–"}</b><span>na 10</span></div></button>
     <span class="hero-state tone-${tone}"><i></i>${word}</span>
-    <h2>${esc(advice)}</h2></section>`;
-}
-function limeHero(s, advice, tone) {
-  const n = 1100, R = 118, C = 140, dots = [];
-  const golden = Math.PI * (3 - Math.sqrt(5)), p = Math.max(0.15, Math.min(1, (s.readiness_score || 0) / 10));
-  for (let i = 0; i < n; i++) {  // points on a sphere (Fibonacci), right half only, nearer ones brighter
-    const y = 1 - (i / (n - 1)) * 2, r = Math.sqrt(1 - y * y), th = golden * i, x = Math.cos(th) * r, z = Math.sin(th) * r;
-    if (x < 0) continue;
-    const wob = 1 + 0.05 * Math.sin(th * 3 + y * 5) + (i % 7 === 0 ? 0.12 * Math.random() : 0);
-    dots.push(`<circle cx="${(C + x * R * wob).toFixed(1)}" cy="${(C + y * R * wob).toFixed(1)}" r="${(0.7 + z * 0.6 + 0.4).toFixed(2)}" opacity="${(0.25 + 0.75 * (z * 0.5 + 0.5) * p).toFixed(2)}"/>`);
-  }
-  const word = { green: "gotowy", amber: "ostrożnie", red: "odpoczynek" }[tone] || "";
-  return `<section class="lime-hero">
-    <button class="lime-orb" data-hero-info aria-label="Gotowość ${s.readiness_score || "brak"} na 10, ${word}. Szczegóły" style="--p:${p}">
-      <span class="orb-glow" aria-hidden="true"></span>
-      <svg viewBox="0 0 ${2 * C} ${2 * C}" aria-hidden="true"><g class="orb-dots">${dots.join("")}</g></svg>
-      <span class="orb-num"><b>${s.readiness_score || "–"}</b><em>Gotowość</em><small>${word} · na 10</small></span></button>
     <h2>${esc(advice)}</h2></section>`;
 }
 function openHeroInfo() {
@@ -600,7 +583,7 @@ async function loadToday() {
 
   if (s) {
     const [tone, label, advice] = STATUS[s.status] || ["green", s.status, ""];
-    html += uiLime() ? limeHero(s, advice || label, tone) : uiGlow() ? glowHero(s, t.sync?.health || {}, advice || label, tone) : `<section class="hero">${ringHTML(s.readiness_score, tone)}
+    html += uiGlow() ? glowHero(s, t.sync?.health || {}, advice || label, tone) : `<section class="hero">${ringHTML(s.readiness_score, tone)}
       <div><h2>${esc(advice || label)}</h2></div></section>
       ${v2 && t.done ? "" : `<p class="verdict">${esc(s.verdict)}</p>`}`;
     html += reportFacts(v2 ? (s.metrics || []).filter((m) => !/^\s*(trening|tydzień)\s*:/i.test(m)) : s.metrics, t.sync?.health);
@@ -688,7 +671,7 @@ function dayTag(key, sel) {
 }
 
 const GLOW_STAGE = { deep_s: "#2C40B8", light_s: "#86A6FF", rem_s: "#5274F2", awake_s: "#CCD8FF" };
-const LIME_STAGE = { deep_s: "#5E7A16", light_s: "#C6F432", rem_s: "#93B828", awake_s: "#E9F7C0" };
+const LIME_STAGE = { deep_s: "#1D5566", light_s: "#66E3FF", rem_s: "#2F8FAB", awake_s: "#D4F7FF" };
 const stageC = (k, c) => (uiLime() ? LIME_STAGE[k] : uiGlow() ? GLOW_STAGE[k] : c);
 function sleepChart(h, hist) {
   const sel = trendSel.sleep, past = sel && !isToday(sel);
@@ -1013,7 +996,7 @@ const TSTATUS = {
 };
 const GLOW_ST = { "#8A4FD8": "#B4A2FF", "#1F9D6B": "#7EE2B8", "#C9A400": "#F5C07A", "#2E8FD8": "#7FB2FF", "#E8772E": "#F4A988", "#D6453D": "#F38BA8", "#8A97A5": "#9AA3C7" };
 const tstatusRaw = (phrase) => TSTATUS[Object.keys(TSTATUS).find((k) => String(phrase || "").toUpperCase().startsWith(k))] || [String(phrase || "").replace(/_\d+$/, "").replace(/_/g, " ").toLowerCase(), "#8A97A5", ""];
-const LIME_ST = { "#8A4FD8": "#E9F7C0", "#1F9D6B": "#C6F432", "#C9A400": "#F2D16B", "#2E8FD8": "#C6F432", "#E8772E": "#F2D16B", "#D6453D": "#FF7A66", "#8A97A5": "#868A90" };
+const LIME_ST = { "#8A4FD8": "#D4F7FF", "#1F9D6B": "#66E3FF", "#C9A400": "#F2D16B", "#2E8FD8": "#66E3FF", "#E8772E": "#F2D16B", "#D6453D": "#FF7A66", "#8A97A5": "#868A90" };
 const tstatus = (phrase) => { const r = tstatusRaw(phrase); return uiLime() ? [r[0], LIME_ST[r[1]] || r[1], r[2]] : uiGlow() ? [r[0], GLOW_ST[r[1]] || r[1], r[2]] : r; };
 
 const FOCUS = [["load_low", "Niski aerobowy", "baza, strefa 1–2", "#33B5E5"], ["load_high", "Wysoki aerobowy", "tempo i próg, strefa 3–4", "#F08C2A"],
