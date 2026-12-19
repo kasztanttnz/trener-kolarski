@@ -493,7 +493,7 @@ let todayData = null;
 function glowHero(s, h, advice, tone) {
   const C = 80, R = 68, W = 9, len = 2 * Math.PI * R, p = Math.max(0.02, Math.min(1, (s.readiness_score || 0) / 10));
   const word = { green: "gotowy", amber: "ostrożnie", red: "odpoczynek" }[tone] || "";
-  const col = { green: ["#7CF5DF", "#20D9B8", "#2FE6C8"], amber: ["#FFD27A", "#FF9F43", "#FFB547"], red: ["#FF9AAE", "#FF4F7B", "#FF5C7A"] }[tone] || ["#B6AAFF", "#6A5BFF", "#9B8CFF"];
+  const col = { green: ["#C2F5DE", "#62D3A8", "#7EE2B8"], amber: ["#FCE6BC", "#E9A75A", "#F5C07A"], red: ["#FBCAD7", "#E8789A", "#F38BA8"] }[tone] || ["#B6AAFF", "#6A5BFF", "#9B8CFF"];
   return `<section class="glow-hero">
     <button class="ring glow-rings" data-hero-info aria-label="Gotowość ${s.readiness_score || "brak"} na 10. Szczegóły">
       <svg viewBox="0 0 ${2 * C} ${2 * C}"><defs><linearGradient id="hr0" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${col[0]}"/><stop offset="1" stop-color="${col[1]}"/></linearGradient></defs>
@@ -666,7 +666,7 @@ function dayTag(key, sel) {
   return sel && !isToday(sel) ? `<button class="day-tag" data-pick="${key}" data-date="">${esc(dayLong(sel))}<span aria-hidden="true">×</span><span class="sr-only">, pokaż dziś</span></button>` : "";
 }
 
-const GLOW_STAGE = { deep_s: "#5B4CF5", light_s: "#B8AEFF", rem_s: "#2FE6C8", awake_s: "#FFB547" };
+const GLOW_STAGE = { deep_s: "#2C40B8", light_s: "#86A6FF", rem_s: "#5274F2", awake_s: "#CCD8FF" };
 const stageC = (k, c) => (feature("glow_ui") ? GLOW_STAGE[k] : c);
 function sleepChart(h, hist) {
   const sel = trendSel.sleep, past = sel && !isToday(sel);
@@ -898,7 +898,7 @@ function statusHTML(h, hist) {
   const out = [];
   if (h.readiness_score != null) {
     const [w, tone] = READY[h.readiness_level] || band(h.readiness_score, [[24, "słaba", "red"], [49, "niska", "amber"], [74, "umiarkowana", "amber"], [100, "wysoka", "green"]]);
-    out.push(ring("ready", "Gotowość Garmin", h.readiness_score, 100, w, tone, "z 100"));
+    out.push(feature("today_layout") ? ring("ready", "Gotowość", h.readiness_score, 100, w, tone, "") : ring("ready", "Gotowość Garmin", h.readiness_score, 100, w, tone, "z 100"));
   }
   if (h.sleep_score != null) {
     const [w, tone] = band(h.sleep_score, [[59, "słaby", "red"], [79, "przeciętny", "amber"], [89, "dobry", "green"], [100, "doskonały", "green"]]);
@@ -910,7 +910,7 @@ function statusHTML(h, hist) {
   }
   if (h.stress_avg != null) {
     const [w, tone] = band(h.stress_avg, [[25, "spokój", "green"], [50, "niski", "green"], [75, "średni", "amber"], [100, "wysoki", "red"]]);
-    out.push(ring("stress", "Stres", h.stress_avg, 100, w, tone, "średnio dziś"));
+    out.push(ring("stress", "Stres", h.stress_avg, 100, w, tone, feature("today_layout") ? "" : "średnio dziś"));
   }
   const bars = [];
   if (h.hrv_ms != null && h.hrv_low && h.hrv_high) {
@@ -989,7 +989,9 @@ const TSTATUS = {
   STRAINED: ["Nadwyrężenie", "#D6453D", "Regeneracja jest zaburzona (HRV, sen), więc trudno o postęp. Zwolnij na kilka dni."],
   NO_STATUS: ["Brak statusu", "#8A97A5", "Garmin potrzebuje więcej treningów z tętnem lub mocą i pomiarów VO2max."],
 };
-const tstatus = (phrase) => TSTATUS[Object.keys(TSTATUS).find((k) => String(phrase || "").toUpperCase().startsWith(k))] || [String(phrase || "").replace(/_\d+$/, "").replace(/_/g, " ").toLowerCase(), "#8A97A5", ""];
+const GLOW_ST = { "#8A4FD8": "#B4A2FF", "#1F9D6B": "#7EE2B8", "#C9A400": "#F5C07A", "#2E8FD8": "#7FB2FF", "#E8772E": "#F4A988", "#D6453D": "#F38BA8", "#8A97A5": "#9AA3C7" };
+const tstatusRaw = (phrase) => TSTATUS[Object.keys(TSTATUS).find((k) => String(phrase || "").toUpperCase().startsWith(k))] || [String(phrase || "").replace(/_\d+$/, "").replace(/_/g, " ").toLowerCase(), "#8A97A5", ""];
+const tstatus = (phrase) => { const r = tstatusRaw(phrase); return feature("glow_ui") ? [r[0], GLOW_ST[r[1]] || r[1], r[2]] : r; };
 
 const FOCUS = [["load_low", "Niski aerobowy", "baza, strefa 1–2", "#33B5E5"], ["load_high", "Wysoki aerobowy", "tempo i próg, strefa 3–4", "#F08C2A"],
   ["load_anaer", "Beztlenowy", "VO2max i sprinty, strefa 5+", "#8A4FD8"]];

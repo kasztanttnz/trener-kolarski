@@ -832,10 +832,11 @@ details.plan-day[open]:has(.zoom-chart) > summary .wviz { display: none; }
 :root.glow {
   --paper: #0A0C1B; --surface: #151829; --ink: #EEF0FA; --muted: #9297B8; --line: rgba(255, 255, 255, .08);
   --accent: #9B8CFF; --accent-soft: rgba(155, 140, 255, .16); --accent-fill: linear-gradient(135deg, #7B6CFF, #5A8CFF);
-  --green: #3DE0B5; --green-soft: rgba(61, 224, 181, .15);
-  --amber: #FFB547; --amber-soft: rgba(255, 181, 71, .15);
-  --red: #FF5C7A;   --red-soft: rgba(255, 92, 122, .15);
-  --teal: #2FE6C8; --violet: #9B8CFF; --rose: #FF5C7A; --gold: #FFB547; --sky: #4FA8FF; --magenta: #F45CC0;
+  /* softer status colours: mint, sand, rose */
+  --green: #7EE2B8; --green-soft: rgba(126, 226, 184, .14);
+  --amber: #F5C07A; --amber-soft: rgba(245, 192, 122, .14);
+  --red: #F38BA8;   --red-soft: rgba(243, 139, 168, .14);
+  --teal: #6FE3D2; --violet: #A99BFF; --rose: #F38BA8; --gold: #F5C07A; --sky: #7FB2FF; --magenta: #E59CF0; --blue: #6F93FF;
   --display: "Lexend", "Avenir Next", system-ui, sans-serif;
   --lift: none; --bar-bg: rgba(20, 22, 42, .72); --tip-bg: #262A48;
   --sel: #C9C2FF; --sel-soft: #2A2760; --bar-pale: #4A4290; --backdrop: rgba(3, 4, 12, .6);
@@ -876,7 +877,7 @@ details.plan-day[open]:has(.zoom-chart) > summary .wviz { display: none; }
 .glow .facts-list { --tint: var(--violet); }
 /* each value keeps its colour: in the card wash, the dot before its name and its line */
 .glow .gauge[data-info="ready"], .glow .htile[data-metric="hrv"] { --tint: var(--teal); }
-.glow .gauge[data-info="sleep"], .glow .viz-card[data-card="sleep"] { --tint: var(--violet); }
+.glow .gauge[data-info="sleep"], .glow .viz-card[data-card="sleep"] { --tint: var(--blue); }
 .glow .gauge[data-info="battery"], .glow .bb-card { --tint: var(--gold); }
 .glow .gauge[data-info="stress"] { --tint: var(--magenta); }
 .glow .htile[data-metric="rhr"] { --tint: var(--rose); }
@@ -887,7 +888,7 @@ details.plan-day[open]:has(.zoom-chart) > summary .wviz { display: none; }
 .glow .status-tile { --tint: var(--st); background: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--st) 45%, transparent), transparent 70%), linear-gradient(160deg, rgba(255,255,255,.06), rgba(255,255,255,.02)); color: var(--ink); }
 .glow .status-tile .k, .glow .status-tile .s { color: var(--muted); }
 .glow .status-tile .v { color: var(--st); }
-.glow :is(.viz-card > .viz-head .k, .htile > .k, .gauge .gtext .k, .tile > .k, .rec-card .k, .week-card .k)::before {
+.glow :is(.viz-card > .viz-head .k, .tile > .k, .rec-card .k, .week-card .k)::before {
   content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--tint);
   box-shadow: 0 0 8px var(--tint); margin-right: 8px; vertical-align: 1px;
 }
@@ -909,10 +910,14 @@ details.plan-day[open]:has(.zoom-chart) > summary .wviz { display: none; }
 .glow .chart .hr-line { filter: drop-shadow(0 0 4px var(--red)); }
 .glow .chart .hr-area { fill: var(--red); opacity: .12; }
 .glow .chart .bar-q.on { filter: drop-shadow(0 0 6px currentColor); }
-.glow .chart .q-good { color: var(--green); } .glow .chart .q-ok { color: var(--amber); } .glow .chart .q-bad { color: var(--red); }
+/* nights in shades of one blue: the better the sleep, the brighter the bar */
+.glow .chart .q-good, .glow .legend .q-good { fill: #8FAEFF; background: #8FAEFF; color: #8FAEFF; }
+.glow .chart .q-ok, .glow .legend .q-ok { fill: #5272E6; background: #5272E6; color: #5272E6; }
+.glow .chart .q-bad, .glow .legend .q-bad { fill: #2E3C8C; background: #2E3C8C; color: #2E3C8C; }
+.glow .chart .bar-q { opacity: .7; }
 .glow .stack-bar span { box-shadow: 0 0 10px color-mix(in srgb, currentColor 0%, transparent); }
-.glow .bb-left, .glow .legend i.bb-left { background: linear-gradient(90deg, #FF4F7B, #FFB547); box-shadow: 0 0 12px rgba(255, 181, 71, .45); }
-.glow .bb-used { background: repeating-linear-gradient(135deg, rgba(255, 181, 71, .14) 0 4px, rgba(255, 181, 71, .3) 4px 6px); }
+.glow .bb-left, .glow .legend i.bb-left { background: linear-gradient(90deg, #E8789A, #F5C07A); box-shadow: 0 0 12px rgba(245, 192, 122, .4); }
+.glow .bb-used { background: repeating-linear-gradient(135deg, rgba(245, 192, 122, .12) 0 4px, rgba(245, 192, 122, .28) 4px 6px); }
 .glow .bb-bar, .glow .wk-bar, .glow .meter { background: rgba(255, 255, 255, .06); }
 .glow .wk-bar span { background: linear-gradient(90deg, #6A5BFF, #B6AAFF); box-shadow: 0 0 12px rgba(155, 140, 255, .55); }
 
