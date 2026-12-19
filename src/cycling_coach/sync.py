@@ -69,8 +69,19 @@ def _garmin_health(day: str) -> dict[str, Any]:
         "hrv_low": (f(hrv, "baseline") or {}).get("balancedLow") if isinstance(f(hrv, "baseline"), dict) else None,
         "hrv_high": (f(hrv, "baseline") or {}).get("balancedUpper") if isinstance(f(hrv, "baseline"), dict) else None,
     }
-    keep_zero = {"load_low", "load_high", "load_anaer", "load_low_min", "load_high_min", "load_anaer_min"}
+    out.update(_recovery(day))
+    keep_zero = {"recovery_min", "load_low", "load_high", "load_anaer", "load_low_min", "load_high_min", "load_anaer_min"}
     return {k: v for k, v in out.items() if v not in (None, "") and (v != 0 or k in keep_zero)}
+
+
+def _recovery(day: str) -> dict[str, Any]:
+    """Garmin's recovery time (what the watch counts down), from the newest training-readiness update of the day."""
+    rows = garmin._call("get_training_readiness", day)
+    rows = [r for r in (rows if isinstance(rows, list) else [rows]) if isinstance(r, dict) and isinstance(r.get("recoveryTime"), (int, float))]
+    if not rows:
+        return {}
+    last = max(rows, key=lambda r: str(r.get("timestampLocal") or ""))
+    return {"recovery_min": round(last["recoveryTime"]), "recovery_at": str(last.get("timestampLocal") or "")[:19]}
 
 
 def _clock(ms: Any) -> str | None:

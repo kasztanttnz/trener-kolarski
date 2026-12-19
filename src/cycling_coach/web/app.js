@@ -556,6 +556,7 @@ async function loadToday() {
       <div><h2>${esc(advice || label)}</h2></div></section>
       ${v2 && t.done ? "" : `<p class="verdict">${esc(s.verdict)}</p>`}`;
     html += reportFacts(v2 ? (s.metrics || []).filter((m) => !/^\s*(trening|tydzień)\s*:/i.test(m)) : s.metrics, t.sync?.health);
+    if (v2) html += recoveryCard(t.sync?.health);
     if (v2 && tips.length) html += `<section class="group tips-top"><h2>Wskazówki</h2><ul class="tips">${tips.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></section>`;
   } else {
     html += `<section class="empty-state">
@@ -582,7 +583,7 @@ async function loadToday() {
       ${rideSwitch()}
       <div class="act-stats">${stat(a.min, "min", "czas")}${stat(a.km, "km", "dystans")}${stat(a.np_w || a.avg_w, "W", a.np_w ? "NP" : "średnio")}${stat(a.avg_hr, "bpm", "tętno")}${stat(a.tss, "", "TSS")}</div>
       <div class="ride-chart" data-ride="${esc(a.source)}:${esc(a.id)}"><p class="muted small">Wczytuję wykres…</p></div>
-      <div class="done-actions"><button class="ghost" id="done-ride">Zobacz trening</button>${t.plan ? `<button class="ghost" id="done-plan">Co było w planie</button>` : ""}</div>
+      <div class="done-actions"><button class="ghost" id="done-ride">Szczegóły</button>${t.plan ? `<button class="ghost" id="done-plan" aria-pressed="false">Plan</button>` : ""}</div>
     </div></section>`;
   } else if (t.done) {
     const a = t.done, stat = (v, u, k) => v ? `<div><p><b>${num(v)}</b>${u ? `<small>${u}</small>` : ""}</p><span>${k}</span></div>` : "";
@@ -617,7 +618,7 @@ async function loadToday() {
   $("#go-password")?.addEventListener("click", () => { showTab("profile"); showSub("settings"); showSub("security"); setTimeout(() => $("#pw-new").focus(), 300); });
   $("#go-claude")?.addEventListener("click", openClaudeChoice);
   $("#workout-more")?.addEventListener("click", () => openWorkout(t));
-  $("#done-plan")?.addEventListener("click", () => openWorkout(t, true));
+  $("#done-plan")?.addEventListener("click", () => toggleDonePlan(t));
   $("#done-ride")?.addEventListener("click", () => openDoneRide(t.done));
   const go = $("#go-profile");
   if (go) go.addEventListener("click", () => { showTab("profile"); showSub("settings"); });
@@ -1077,6 +1078,7 @@ function metricState(key, h, hist) {
     pts: hist.filter((r) => r.resting_hr).map((r) => ({ date: r.date, v: r.resting_hr })) };
 }
 
+let hgSeq = 0;
 // Half circle: grey track, the normal range in soft green, a dot at today's value; the number sits inside.
 function halfGauge(m) {
   const vals = [m.v, m.lo ?? m.v, m.hi ?? m.v], span = Math.max(8, Math.max(...vals) - Math.min(...vals));
@@ -1084,16 +1086,18 @@ function halfGauge(m) {
   const cx = 60, cy = 58, r = 46;
   const pt = (v) => { const a = Math.PI * (1 - Math.max(0, Math.min(1, (v - min) / (max - min)))); return [cx + r * Math.cos(a), cy - r * Math.sin(a)]; };
   const arc = (a, b) => { const [x1, y1] = pt(a), [x2, y2] = pt(b); return `M${x1.toFixed(1)},${y1.toFixed(1)} A${r},${r} 0 0 1 ${x2.toFixed(1)},${y2.toFixed(1)}`; };
-  const [vx, vy] = pt(m.v);
+  const [vx, vy] = pt(m.v), id = `hgf${++hgSeq}`;
   return `<svg class="hgauge" viewBox="0 0 120 66" aria-hidden="true">
-    <path d="${arc(min, max)}" class="hg-track"/>${m.lo != null ? `<path d="${arc(m.lo, m.hi)}" class="hg-norm"/>` : ""}
+    <defs><linearGradient id="${id}g" x1="0" x2="120" y1="0" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".2" stop-color="#fff"/><stop offset=".8" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      <mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="66"><rect width="120" height="66" fill="url(#${id}g)"/></mask></defs>
+    <g mask="url(#${id})"><path d="${arc(min, max)}" class="hg-track"/>${m.lo != null ? `<path d="${arc(m.lo, m.hi)}" class="hg-norm"/>` : ""}</g>
     <circle cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="7" class="hg-dot tone-${m.tone}"/>
     <text x="60" y="52" text-anchor="middle" class="hg-num">${m.v}</text><text x="60" y="64" text-anchor="middle" class="hg-unit">${m.unit}</text></svg>`;
 }
 function halfTile(m) {
   return `<button class="htile" data-metric="${m.key}" aria-label="${m.title} ${m.v} ${m.unit}, ${m.word}. Szczegóły">
-    <div class="k">${m.title}</div>${halfGauge(m)}
-    <div class="s">${m.word === "w normie" ? esc(m.norm) : `<span class="pill tone-${m.tone}">${m.word}</span>`}</div></button>`;
+    <div class="k">${m.title}</div>${halfGauge(m)}</button>`;
 }
 // A glance at the last few days: line, normal range, today's dot in the state colour.
 function sparkTile(m) {
@@ -1147,7 +1151,7 @@ function batteryV2(h) {
     <div class="bb-bar" role="img" aria-label="Body Battery: zostało ${now}, zużyte od rana ${used}">
       <span class="bb-left" style="width:${now}%" data-tip="Zostało ${now}"></span>${used > 0 ? `<span class="bb-used" style="width:${used}%" data-tip="Zużyte od rana: ${used}"></span>` : ""}</div>
     <div class="meter-scale"><span>0</span><span>50</span><span>100</span></div>
-    ${used > 0 ? `<ul class="legend bb-legend"><li><i class="bb-left"></i>zostało</li><li><i class="bb-used"></i>zużyte od rana</li></ul>` : ""}</div>`;
+</div>`;
 }
 function recoveryVizV2(h, hist) {
   const ms = ["hrv", "rhr"].map((k) => metricState(k, h, hist)).filter((m) => m && m.pts.length >= 2);
@@ -1195,10 +1199,50 @@ document.addEventListener("click", (e) => {
   const box = b.closest(".done-card, #history-body, #ride-body"), el = box?.querySelector(".ride-chart");
   b.parentElement.querySelectorAll("button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
   if (!el) return;
+  box.querySelector("#done-plan")?.setAttribute("aria-pressed", "false"); box.querySelector("#done-plan")?.classList.remove("on");
   el.dataset.mode = b.dataset.rideMode;
   const r = rideCache.get(el.dataset.ride);
   if (r) el.innerHTML = el.dataset.mode === "hr" ? hrChartHTML(r) : rideChartHTML(r);
 });
+// --- Garmin recovery time, counted down like on the watch ---
+function recoveryLeft(h) {
+  if (h?.recovery_min == null) return null;
+  const at = h.recovery_at ? new Date(h.recovery_at) : null;
+  const passed = at && !isNaN(at) ? Math.max(0, (Date.now() - at) / 60000) : 0;
+  return { left: Math.max(0, Math.round(h.recovery_min - passed)), total: h.recovery_min };
+}
+function recoveryCard(h) {
+  const r = recoveryLeft(h);
+  if (!r) return "";
+  const hrs = Math.ceil(r.left / 60), done = new Date(Date.now() + r.left * 60000);
+  const tone = r.left === 0 ? "green" : hrs > 48 ? "red" : hrs > 24 ? "amber" : "green";
+  const when = done.toLocaleString("pl-PL", localISO(done) === localISO() ? { hour: "2-digit", minute: "2-digit" } : { weekday: "short", hour: "2-digit", minute: "2-digit" });
+  return `<button class="rec-card tone-${tone}" data-recovery-info aria-label="Czas regeneracji: ${r.left ? `${hrs} godzin` : "zregenerowany"}. Szczegóły">
+    <div><div class="k">Czas regeneracji</div><div class="big">${r.left ? `${hrs}<small>h</small>` : "Gotowy"}</div></div>
+    <div class="rec-side">${r.left ? `<div>pełna regeneracja</div><b>${esc(when)}</b>` : "<div>organizm zregenerowany</div>"}</div>
+    <span class="chev-r" aria-hidden="true"></span></button>`;
+}
+function openRecovery() {
+  const r = recoveryLeft(todayData?.sync?.health);
+  if (!r) return;
+  const hrs = Math.ceil(r.left / 60);
+  openSheet(`<div class="info-head"><div><div class="k">Czas regeneracji</div><b>${r.left ? hrs : 0}</b><small>h</small></div></div>
+    <h3>Co to jest</h3><p>Garmin liczy, ile godzin organizm potrzebuje do pełnej regeneracji po ostatnich treningach. Po każdej jeździe czas rośnie, potem z godziny na godzinę spada – tak samo jak na zegarku. Dobry sen i spokojny dzień skracają go, stres i krótka noc wydłużają.</p>
+    <h3>Co z tym zrobić</h3><p>${hrs > 48 ? "Ponad 2 doby: dziś tylko luźno albo wolne, nawet jeśli w planie jest coś mocniejszego. Trener weźmie to pod uwagę." : hrs > 24 ? "Ponad doba: luźna Z2 jest w porządku, mocne interwały lepiej przesunąć, aż czas spadnie poniżej doby." : r.left ? "Mniej niż doba: możesz trenować zgodnie z planem." : "Organizm jest zregenerowany – to dobry dzień na mocniejszy trening."}</p>
+    <p class="muted small">Ostatnia aktualizacja z zegarka: ${esc(fmtTime(todayData.sync.health.recovery_at))}.</p>`);
+}
+document.addEventListener("click", (e) => { if (e.target.closest?.("[data-recovery-info]")) openRecovery(); });
+
+// "Plan" on the finished-ride card: the planned workout replaces the ride chart in place; Moc / Tętno brings the ride back.
+function toggleDonePlan(t) {
+  const card = $("#done-plan").closest(".done-card"), el = card.querySelector(".ride-chart"), btn = $("#done-plan");
+  const on = btn.getAttribute("aria-pressed") !== "true";
+  btn.setAttribute("aria-pressed", on); btn.classList.toggle("on", on);
+  card.querySelectorAll("[data-ride-mode]").forEach((x) => { const sel = !on && x.dataset.rideMode === (el.dataset.mode || "power"); x.classList.toggle("on", sel); x.setAttribute("aria-pressed", sel); });
+  const r = rideCache.get(el.dataset.ride);
+  el.innerHTML = on ? workoutViz({ ...t.plan, ftp: t.ftp }, "chart") || `<p class="muted small">Plan bez wykresu.</p>`
+    : r ? (el.dataset.mode === "hr" ? hrChartHTML(r) : rideChartHTML(r)) : "";
+}
 // "Zobacz trening": the ride with the coach's summary (from Plan → Historia when that's on).
 async function openDoneRide(a) {
   const body = $("#history-body");
@@ -1208,7 +1252,32 @@ async function openDoneRide(a) {
   try { historyRides = await api("/api/history"); full = historyRides.find((r) => String(r.id) === String(a.id)) || a; list = true; } catch { /* history off: ride only */ }
   historyRide(full);
   if (!list) body.querySelector("[data-hist-back]")?.remove();
+  const t = todayData;
+  if (!t?.plan) return;
+  // a switch on top: what was ridden / what was planned
+  const back = body.querySelector("[data-hist-back]"), done = document.createElement("div"), plan = document.createElement("div");
+  done.className = "dv-done";
+  [...body.childNodes].filter((n) => n !== back).forEach((n) => done.appendChild(n));
+  const pp = { ...t.plan, ftp: t.ftp };
+  zoomPlans.today = pp;
+  plan.className = "dv-plan"; plan.hidden = true; plan.dataset.zoomPlan = "today";
+  plan.innerHTML = `<p class="muted small">Co było w planie</p><h2 class="sheet-title">${esc(cleanTitle(t.plan.title))}</h2>
+    ${workoutTotal(pp) ? `<div class="plan-meta">${dur(workoutTotal(pp))}</div>` : ""}
+    ${feature("plan_v2") ? `<div class="zoom-wrap">${zoomBox(pp)}${workoutViz(pp, "details")}</div>` : workoutViz(pp, "all")}
+    <h3>Opis trenera</h3>${planDescHTML({ ...t.plan, date: t.plan.date || localISO() })}`;
+  const seg = document.createElement("div");
+  seg.className = "seg dv-seg"; seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Widok");
+  seg.innerHTML = `<button type="button" class="on" data-dv="done" aria-pressed="true">Zrobione</button><button type="button" data-dv="plan" aria-pressed="false">Plan</button>`;
+  body.append(seg, done, plan);
 }
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-dv]");
+  if (!b) return;
+  const body = b.closest("#history-body");
+  b.parentElement.querySelectorAll("button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
+  body.querySelector(".dv-done").hidden = b.dataset.dv !== "done";
+  body.querySelector(".dv-plan").hidden = b.dataset.dv !== "plan";
+});
 
 // --- first launch: a short questionnaire; the coach turns it into a profile, goals and a first week ---
 function welcomeHTML() {
