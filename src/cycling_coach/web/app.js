@@ -489,39 +489,29 @@ function ringHTML(score, tone) {
 
 let todayData = null;
 
-// Glow look: three concentric rings (coach's readiness, sleep score, Body Battery) with gradient strokes that glow.
+// Glow look: one glowing gradient ring hugging the readiness number; the advice under it.
 function glowHero(s, h, advice, tone) {
-  const rings = [
-    { k: "Gotowość", v: (s.readiness_score || 0) / 10, c: ["#20D9B8", "#7CF5DF"], tint: "#2FE6C8" },
-    h.sleep_score != null && { k: "Sen", v: h.sleep_score / 100, c: ["#6A5BFF", "#B6AAFF"], tint: "#9B8CFF" },
-    h.body_battery != null && { k: "Body Battery", v: h.body_battery / 100, c: ["#FF4F7B", "#FFB547"], tint: "#FF7A6B" },
-  ].filter(Boolean);
-  const C = 130, W = 15, gap = 22;
-  const svg = rings.map((r, i) => {
-    const rad = 112 - i * gap, len = 2 * Math.PI * rad, p = Math.max(0.02, Math.min(1, r.v));
-    return `<defs><linearGradient id="hr${i}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${r.c[1]}"/><stop offset="1" stop-color="${r.c[0]}"/></linearGradient></defs>
-      <circle class="track" cx="${C}" cy="${C}" r="${rad}" fill="none" stroke-width="${W}"/>
-      <circle class="value" cx="${C}" cy="${C}" r="${rad}" fill="none" stroke-width="${W}" style="stroke:url(#hr${i});--glow:${r.tint}"
-        stroke-dasharray="${len}" stroke-dashoffset="${len}" data-offset="${len * (1 - p)}"/>`;
-  }).join("");
+  const C = 80, R = 68, W = 9, len = 2 * Math.PI * R, p = Math.max(0.02, Math.min(1, (s.readiness_score || 0) / 10));
   const word = { green: "gotowy", amber: "ostrożnie", red: "odpoczynek" }[tone] || "";
+  const col = { green: ["#7CF5DF", "#20D9B8", "#2FE6C8"], amber: ["#FFD27A", "#FF9F43", "#FFB547"], red: ["#FF9AAE", "#FF4F7B", "#FF5C7A"] }[tone] || ["#B6AAFF", "#6A5BFF", "#9B8CFF"];
   return `<section class="glow-hero">
-    <button class="ring glow-rings" data-hero-info aria-label="Gotowość ${s.readiness_score || "brak"} na 10. Szczegóły pierścieni">
-      <svg viewBox="0 0 ${2 * C} ${2 * C}">${svg}</svg>
-      <div class="ring-num"><b>${s.readiness_score || "–"}</b><span><i class="dot tone-${tone}"></i>${word}</span></div></button>
-    <h2>${esc(advice)}</h2>
-    <ul class="hero-legend">${rings.map((r) => `<li><i style="background:${r.tint}"></i>${r.k}</li>`).join("")}</ul>
-    <p class="hero-hint">Dotknij pierścieni, żeby zobaczyć szczegóły</p></section>`;
+    <button class="ring glow-rings" data-hero-info aria-label="Gotowość ${s.readiness_score || "brak"} na 10. Szczegóły">
+      <svg viewBox="0 0 ${2 * C} ${2 * C}"><defs><linearGradient id="hr0" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${col[0]}"/><stop offset="1" stop-color="${col[1]}"/></linearGradient></defs>
+        <circle class="track" cx="${C}" cy="${C}" r="${R}" fill="none" stroke-width="${W}"/>
+        <circle class="value" cx="${C}" cy="${C}" r="${R}" fill="none" stroke-width="${W}" style="stroke:url(#hr0);--glow:${col[2]}"
+          stroke-dasharray="${len}" stroke-dashoffset="${len}" data-offset="${len * (1 - p)}"/></svg>
+      <div class="ring-num"><b>${s.readiness_score || "–"}</b><span>na 10</span></div></button>
+    <span class="hero-state tone-${tone}"><i></i>${word}</span>
+    <h2>${esc(advice)}</h2></section>`;
 }
 function openHeroInfo() {
-  const s = todayData?.summary || {}, h = todayData?.sync?.health || {};
-  const row = (c, k, v, what) => `<li><span><i style="background:${c}"></i>${k}</span><b>${v}</b></li><li class="hi-what">${what}</li>`;
-  openSheet(`<div class="k">Pierścienie</div><h2 class="sheet-title">Jak się dziś masz</h2>
-    <ul class="kv-list hero-info">
-      ${row("#2FE6C8", "Gotowość", `${s.readiness_score ?? "–"} / 10`, "Ocena trenera z rana: sen, HRV, tętno spoczynkowe i obciążenie z ostatnich dni.")}
-      ${h.sleep_score != null ? row("#9B8CFF", "Sen", `${h.sleep_score} / 100`, `Wynik snu z Garmina${h.sleep_h ? `, ${hm(h.sleep_h * 3600)}` : ""}.`) : ""}
-      ${h.body_battery != null ? row("#FF7A6B", "Body Battery", `${h.body_battery} / 100`, `Zapas energii teraz${h.body_battery_high ? `, rano ${h.body_battery_high}` : ""}.`) : ""}
-    </ul>`);
+  const s = todayData?.summary || {};
+  const [tone] = STATUS[s.status] || ["green"];
+  const word = { green: "gotowy", amber: "ostrożnie", red: "odpoczynek" }[tone] || "";
+  openSheet(`<div class="k sheet-k">Gotowość od trenera</div>
+    ${bigGauge({ v: s.readiness_score || 0, min: 0, max: 10, unit: "na 10", word, tone, tint: `var(--${tone === "green" ? "teal" : tone === "amber" ? "gold" : "rose"})` })}
+    ${s.verdict ? `<h3>Ocena trenera</h3><p>${esc(s.verdict)}</p>` : ""}
+    <h3>Co to jest</h3><p>Ocena trenera z rana, od 1 do 10: łączy sen, HRV, tętno spoczynkowe, Body Battery i obciążenie z ostatnich dni. Od niej zależy, czy dzisiejszy trening zostaje, czy trener go łagodzi.</p>`);
 }
 document.addEventListener("click", (e) => { if (e.target.closest?.("[data-hero-info]")) openHeroInfo(); });
 
@@ -882,7 +872,8 @@ function infoSheet(key) {
   const scale = i.scale ? `<h3>Skala</h3><ul class="info-scale">${i.scale.map(([lo, hi, w]) =>
     `<li class="${n.v >= lo && n.v <= hi ? "now" : ""}"><span>${lo}–${hi}</span><b>${w}</b>${n.v >= lo && n.v <= hi ? `<em>Ty dziś</em>` : ""}</li>`).join("")}</ul>` : "";
   $("#info-body").innerHTML = `
-    <div class="info-head"><div><div class="k">${i.title}</div><b>${n.v}</b><small>${i.unit}</small></div><span class="pill tone-${n.tone}">${n.word}</span></div>
+    ${feature("glow_ui") && i.scale ? `<div class="k sheet-k">${i.title}</div>${bigGauge({ v: n.v, min: 0, max: 100, unit: i.unit, word: n.word, tone: n.tone, tint: TINT[key] })}`
+      : `<div class="info-head"><div><div class="k">${i.title}</div><b>${n.v}</b><small>${i.unit}</small></div><span class="pill tone-${n.tone}">${n.word}</span></div>`}
     ${n.sub ? `<p class="info-sub">${esc(n.sub)}</p>` : ""}
     <h3>Co to jest</h3><p>${i.what}</p>
     ${scale}
@@ -1172,10 +1163,38 @@ function metricChart(m) {
         <text x="${x(i).toFixed(1)}" y="${H - 6}" text-anchor="middle" class="axis${now ? " today" : ""}">${now ? "dziś" : dayShort(p.date)}</text></g>`; }).join("")}
   </svg>${m.lo != null ? `<p class="muted small">Zielone pole: ${m.key === "hrv" ? "Twoja norma HRV" : "Twoje zwykłe tętno spoczynkowe"}.</p>` : ""}`;
 }
+// A big 270° gauge, like a watch face: dim track, the normal range as a soft band, the value as a glowing arc and dot.
+let bgSeq = 0;
+function bigGauge({ v, min, max, lo = null, hi = null, unit = "", word = "", tone = "", tint = "var(--accent)", shown = v }) {
+  const C = 120, R = 96, W = 14, a0 = 135, sweep = 270, id = `bg${++bgSeq}`;
+  const t = (x) => Math.max(0, Math.min(1, (x - min) / (max - min)));
+  const pt = (x, r = R) => { const a = (a0 + sweep * t(x)) * Math.PI / 180; return [C + r * Math.cos(a), C + r * Math.sin(a)]; };
+  const arc = (x1, x2, r = R) => { const [sx, sy] = pt(x1, r), [ex, ey] = pt(x2, r), big = sweep * (t(x2) - t(x1)) > 180 ? 1 : 0;
+    return `M${sx.toFixed(1)},${sy.toFixed(1)} A${r},${r} 0 ${big} 1 ${ex.toFixed(1)},${ey.toFixed(1)}`; };
+  const ticks = Array.from({ length: 41 }, (_, i) => { const a = (a0 + sweep * i / 40) * Math.PI / 180, r1 = R + 15, r2 = R + (i % 5 ? 19 : 22);
+    return `<line x1="${(C + r1 * Math.cos(a)).toFixed(1)}" y1="${(C + r1 * Math.sin(a)).toFixed(1)}" x2="${(C + r2 * Math.cos(a)).toFixed(1)}" y2="${(C + r2 * Math.sin(a)).toFixed(1)}"/>`; }).join("");
+  const [dx, dy] = pt(v);
+  return `<div class="big-gauge" style="--tint:${tint}" role="img" aria-label="${shown} ${unit}${word ? `, ${word}` : ""}">
+    <svg viewBox="0 0 240 240"><defs><linearGradient id="${id}" x1="0" y1="1" x2="1" y2="0"><stop offset="0" class="bg0"/><stop offset="1" class="bg1"/></linearGradient></defs>
+      <g class="bg-ticks">${ticks}</g>
+      <path d="${arc(min, max)}" class="bg-track"/>
+      ${lo != null && hi != null ? `<path d="${arc(Math.max(min, lo), Math.min(max, hi))}" class="bg-norm"/>` : ""}
+      <path d="${arc(min, Math.max(min + (max - min) * 0.01, v))}" class="bg-val" style="stroke:url(#${id})"/>
+      <circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="9" class="bg-dot"/>
+    </svg>
+    <div class="bg-center"><b>${shown}</b>${unit ? `<small>${unit}</small>` : ""}${word ? `<span class="tone-${tone || "green"}">${word}</span>` : ""}</div>
+    <div class="bg-ends"><span>${min}</span><span>${max}</span></div></div>`;
+}
+const TINT = { ready: "var(--teal)", sleep: "var(--violet)", battery: "var(--gold)", stress: "var(--magenta)", hrv: "var(--teal)", rhr: "var(--rose)" };
 function openMetric(key) {
   const m = metricState(key, todayData?.sync?.health || {}, todayData?.history || []);
   if (!m) return;
-  openSheet(`<div class="info-head"><div><div class="k">${m.title}</div><b>${m.v}</b><small>${m.unit}</small></div><span class="pill tone-${m.tone}">${m.word}</span></div>
+  const span = Math.max(10, Math.max(m.v, m.hi ?? m.v) - Math.min(m.v, m.lo ?? m.v));
+  const head = feature("glow_ui")
+    ? `<div class="k sheet-k">${m.title}</div>${bigGauge({ v: m.v, min: Math.floor(Math.min(m.v, m.lo ?? m.v) - span * 0.6), max: Math.ceil(Math.max(m.v, m.hi ?? m.v) + span * 0.6),
+        lo: m.lo, hi: m.hi, unit: m.unit, word: m.word, tone: m.tone, tint: TINT[key] })}`
+    : `<div class="info-head"><div><div class="k">${m.title}</div><b>${m.v}</b><small>${m.unit}</small></div><span class="pill tone-${m.tone}">${m.word}</span></div>`;
+  openSheet(`${head}
     ${m.sub ? `<p class="info-sub">${esc(m.sub)}</p>` : ""}
     ${m.pts.length >= 2 ? `<h3>Ostatnie dni</h3><div style="--tint:var(--${key === "hrv" ? "teal" : "rose"}, var(--accent))">${metricChart(m)}</div>` : ""}
     <h3>Co to jest</h3><p>${INFO[key].what}</p>
@@ -1267,7 +1286,10 @@ function openRecovery() {
   const r = recoveryLeft(todayData?.sync?.health);
   if (!r) return;
   const hrs = Math.ceil(r.left / 60);
-  openSheet(`<div class="info-head"><div><div class="k">Czas regeneracji</div><b>${r.left ? hrs : 0}</b><small>h</small></div></div>
+  const tone = r.left === 0 ? "green" : hrs > 48 ? "red" : hrs > 24 ? "amber" : "green";
+  openSheet(`${feature("glow_ui") ? `<div class="k sheet-k">Czas regeneracji</div>${bigGauge({ v: Math.min(72, r.left / 60), shown: r.left ? hrs : 0, min: 0, max: 72, unit: "h",
+      word: r.left ? "do pełnej regeneracji" : "zregenerowany", tone, tint: `var(--${tone === "green" ? "teal" : tone === "amber" ? "gold" : "rose"})` })}`
+    : `<div class="info-head"><div><div class="k">Czas regeneracji</div><b>${r.left ? hrs : 0}</b><small>h</small></div></div>`}
     <h3>Co to jest</h3><p>Garmin liczy, ile godzin organizm potrzebuje do pełnej regeneracji po ostatnich treningach. Po każdej jeździe czas rośnie, potem z godziny na godzinę spada – tak samo jak na zegarku. Dobry sen i spokojny dzień skracają go, stres i krótka noc wydłużają.</p>
     <h3>Co z tym zrobić</h3><p>${hrs > 48 ? "Ponad 2 doby: dziś tylko luźno albo wolne, nawet jeśli w planie jest coś mocniejszego. Trener weźmie to pod uwagę." : hrs > 24 ? "Ponad doba: luźna Z2 jest w porządku, mocne interwały lepiej przesunąć, aż czas spadnie poniżej doby." : r.left ? "Mniej niż doba: możesz trenować zgodnie z planem." : "Organizm jest zregenerowany – to dobry dzień na mocniejszy trening."}</p>
     <p class="muted small">Ostatnia aktualizacja z zegarka: ${esc(fmtTime(todayData.sync.health.recovery_at))}.</p>`);

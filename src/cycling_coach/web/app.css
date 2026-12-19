@@ -855,15 +855,23 @@ details.plan-day[open]:has(.zoom-chart) > summary .wviz { display: none; }
 
 /* glass cards: a faint wash of the card's colour in the top corner, thin light outline, soft blur */
 .glow :is(.viz-card, .gauge, .htile, .done-card, .week-card, .rec-card, .tile, .panel, .workout, .empty-state, .facts-list,
-          .list, .menu, .act-list, .act, .note-thread, .choice, .plan-day .wviz, .gbar, .tips li, details.plan-day, .facts > div) {
+          .list, .menu, .act-list, .act, .note-thread, .choice, .gbar, .tips li, details.plan-day, .facts > div) {
   background:
     radial-gradient(120% 85% at 100% 0%, color-mix(in srgb, var(--tint) 22%, transparent), transparent 62%),
     linear-gradient(160deg, rgba(255, 255, 255, .055), rgba(255, 255, 255, .018));
-  border: 1px solid var(--glass-line);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 12px 32px rgba(0, 0, 0, .28);
-  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
-  border-radius: 22px;
+  border: 1px solid transparent;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .3);
+  -webkit-backdrop-filter: blur(20px) saturate(1.3); backdrop-filter: blur(20px) saturate(1.3);
+  border-radius: 24px; position: relative;
 }
+/* the outline: brighter at the top-left edge, fading out, picking up the card's colour at the far corner */
+.glow :is(.viz-card, .gauge, .htile, .done-card, .week-card, .rec-card, .tile, .panel, .empty-state, .facts-list,
+          .list, .menu, .act-list, .act, .note-thread, .choice, .gbar, .tips li, details.plan-day, .facts > div)::after {
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(150deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, .05) 38%, rgba(255, 255, 255, .03) 70%, color-mix(in srgb, var(--tint) 45%, transparent));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.glow :is(.gauge, .htile, .rec-card, .tile[data-vo2-info], .status-tile, .choice):active { transform: scale(.975); }
 .glow .tips li { --tint: var(--violet); padding: 13px 16px; }
 .glow .facts-list { --tint: var(--violet); }
 /* each value keeps its colour: in the card wash, the dot before its name and its line */
@@ -908,21 +916,37 @@ details.plan-day[open]:has(.zoom-chart) > summary .wviz { display: none; }
 .glow .bb-bar, .glow .wk-bar, .glow .meter { background: rgba(255, 255, 255, .06); }
 .glow .wk-bar span { background: linear-gradient(90deg, #6A5BFF, #B6AAFF); box-shadow: 0 0 12px rgba(155, 140, 255, .55); }
 
-/* hero: three concentric rings, the score in the middle, the advice under it */
-.glow-hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 4px 0 2px; }
-.glow-rings { position: relative; width: min(78vw, 290px); height: min(78vw, 290px); padding: 0; min-height: 0; border-radius: 50%; background: none; color: inherit; }
-.glow-rings svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
-.glow-rings .value { stroke-linecap: round; filter: drop-shadow(0 0 7px var(--glow)); transition: stroke-dashoffset 1.1s cubic-bezier(.2, .8, .2, 1); }
-.glow-rings .ring-num b { font-size: 68px; font-weight: 300; letter-spacing: -.04em; }
-.glow-rings .ring-num span { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 15px; color: var(--ink); }
-.glow-rings .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 8px var(--tone); }
-.glow-hero h2 { font-size: 25px; line-height: 1.2; margin: 14px 0 8px; font-weight: 500; }
-.hero-legend { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; padding: 0; margin: 0; font-size: 14px; color: var(--ink); }
-.hero-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; box-shadow: 0 0 8px currentColor; }
-.hero-hint { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
-.hero-info i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; }
-.hero-info li.hi-what { display: block; color: var(--muted); font-size: 14px; border-top: 0; padding-top: 0; }
+/* hero: one glowing ring hugging the number */
+.glow-hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 6px 0 0; }
+.glow-rings { position: relative; width: 168px; height: 168px; padding: 0; min-height: 0; border-radius: 50%; background: none !important; color: inherit; }
+.glow-rings::before { content: ""; position: absolute; inset: 22px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--teal) 14%, transparent), transparent 70%); }
+.glow-rings svg { position: relative; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+.glow-rings .value { stroke-linecap: round; filter: drop-shadow(0 0 8px var(--glow)); transition: stroke-dashoffset 1.1s cubic-bezier(.2, .8, .2, 1); }
+.glow-rings .ring-num b { font-size: 76px; font-weight: 300; letter-spacing: -.05em; line-height: .95; }
+.glow-rings .ring-num span { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.hero-state { display: inline-flex; align-items: center; gap: 7px; margin-top: 12px; padding: 5px 12px 5px 10px; border-radius: 999px; font-size: 14px; font-weight: 600;
+  color: var(--tone); background: color-mix(in srgb, var(--tone) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 30%, transparent); }
+.hero-state i { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 8px var(--tone); }
+.glow-hero h2 { font-size: 26px; line-height: 1.2; margin: 12px 0 2px; font-weight: 400; letter-spacing: -.02em; }
 @media (prefers-reduced-motion: reduce) { .glow-rings .value { transition: none; } }
+
+/* big watch-face gauge in the detail sheets */
+.sheet-k { font-size: 15px; color: var(--muted); }
+.big-gauge { position: relative; width: min(100%, 290px); margin: 2px auto 4px; }
+.big-gauge svg { display: block; width: 100%; height: auto; overflow: visible; }
+.big-gauge path { fill: none; stroke-linecap: round; stroke-width: 14; }
+.big-gauge .bg-track { stroke: rgba(255, 255, 255, .06); }
+.big-gauge .bg-norm { stroke: color-mix(in srgb, var(--tint) 22%, transparent); stroke-width: 22; stroke-linecap: butt; }
+.big-gauge .bg-val { filter: drop-shadow(0 0 10px var(--tint)); }
+.big-gauge .bg0 { stop-color: color-mix(in srgb, var(--tint) 35%, transparent); }
+.big-gauge .bg1 { stop-color: var(--tint); }
+.big-gauge .bg-dot { fill: #fff; stroke: var(--tint); stroke-width: 4; filter: drop-shadow(0 0 8px var(--tint)); }
+.big-gauge .bg-ticks line { stroke: rgba(255, 255, 255, .14); stroke-width: 1.4; stroke-linecap: round; }
+.bg-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding-top: 6px; }
+.bg-center b { font-family: var(--display); font-size: 70px; font-weight: 300; line-height: 1; letter-spacing: -.04em; }
+.bg-center small { font-size: 14px; color: var(--muted); margin-top: 2px; }
+.bg-center span { margin-top: 8px; font-size: 14px; font-weight: 600; color: var(--tone); max-width: 150px; }
+.bg-ends { position: absolute; left: 14%; right: 14%; bottom: 6%; display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
 
 /* floating tab bar, frosted */
 .glow .tabbar { margin: 0 12px calc(env(safe-area-inset-bottom) + 6px); padding: 6px; border-radius: 30px; border: 1px solid var(--glass-line);
@@ -949,16 +973,56 @@ details.plan-day[open]:has(.zoom-chart) > summary .wviz { display: none; }
 .glow #input { background: transparent; }
 .glow .msg .bubble { background: linear-gradient(160deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .02)); border: 1px solid var(--glass-line); }
 .glow .msg.user .bubble { background: linear-gradient(135deg, #6D5DF6, #4F7BF0); border: 0; box-shadow: 0 6px 22px rgba(110, 100, 255, .3); }
-.glow .zoom-chart { background: #0E1124; }
-.glow #workout-body .zoom-chart, .glow #history-body .zoom-chart { background: #14172D; }
+.glow .zoom-chart, .glow #workout-body .zoom-chart, .glow #history-body .zoom-chart { background: rgba(14, 16, 34, .72); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-radius: 16px; }
 .glow details.plan-day { padding: 0 14px; margin-bottom: 10px; --tint: var(--violet); }
 .glow details.plan-day.today { --tint: var(--teal); }
 .glow details.plan-day .plan-detail { margin-left: 0; }
 .glow details.plan-past { border-bottom: 0; }
-.glow .plan-day .wviz { background: rgba(0, 0, 0, .18); box-shadow: none; }
+.glow .plan-day .wviz, .glow .wviz { background: none; box-shadow: none; border: 0; padding: 6px 0 0; }
+/* charts: quieter zone bands and hairlines on the dark glass, bars with a little glow */
+.glow .chart .zline { stroke: rgba(255, 255, 255, .05); }
+.glow .wviz .chart path[fill^="#"], .glow .zoom-chart .chart path[fill^="#"] { filter: drop-shadow(0 0 3px rgba(255, 255, 255, .12)); }
+.glow .chart .ref { stroke: rgba(255, 255, 255, .35); }
+.glow .chart text.ref-label, .glow .chart text.zlabel { fill: var(--muted); }
+.glow .chart .baseline { stroke: rgba(255, 255, 255, .1); }
 .glow .steps-list li.rep, .glow .plan-detail .steps-list li.rep { background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px var(--glass-line); }
 .glow .cond { background: rgba(255, 181, 71, .08); }
 .glow .tip { background: #262A48; border: 1px solid var(--glass-line); }
 .glow .facts > div:nth-child(1) { --tint: var(--gold); } .glow .facts > div:nth-child(2) { --tint: var(--sky); }
 .glow .facts > div:nth-child(3) { --tint: var(--teal); } .glow .facts > div:nth-child(4) { --tint: var(--rose); }
 .glow .facts b { font-family: var(--display); font-weight: 400; }
+
+/* fresher details */
+.glow .topbar h1 { font-weight: 400; font-size: 36px; letter-spacing: -.03em; }
+.glow .eyebrow { font-size: 14px; }
+.glow .group { margin-top: 30px; }
+.glow .group h2 { font-size: 19px; font-weight: 400; color: var(--ink); letter-spacing: -.01em; }
+.glow :is(.viz-card .big, .htile .big, .week-card .big, .rec-card .big, .tile .v) { font-weight: 300; }
+.glow .gring b { font-weight: 400; }
+.glow .act-stats b { font-weight: 400; }
+.glow .tabbar .ico { stroke-width: 1.5; }
+.glow .sync-line { font-size: 13px; color: var(--muted); }
+.glow .hint-tap, .glow .updated { color: color-mix(in srgb, var(--muted) 75%, transparent); }
+.glow .sheet { border-radius: 28px 28px 0 0; }
+.glow.center-popups #info-sheet { border-radius: 28px; }
+.glow input, .glow textarea:not(#input) { border-radius: 16px; }
+
+/* glow: zone-coloured bars become soft vertical gradients; the zone bands behind them almost disappear */
+.glow .chart [fill="#A7B1BC"] { fill: url(#zg-A7B1BC); }
+.glow .chart [fill="#4C8DF6"] { fill: url(#zg-4C8DF6); }
+.glow .chart [fill="#22A574"] { fill: url(#zg-22A574); }
+.glow .chart [fill="#E2A400"] { fill: url(#zg-E2A400); }
+.glow .chart [fill="#F2711C"] { fill: url(#zg-F2711C); }
+.glow .chart [fill="#DB3B33"] { fill: url(#zg-DB3B33); }
+.glow .chart [fill="#7D3FD3"] { fill: url(#zg-7D3FD3); }
+.glow .chart rect[opacity] { opacity: .035; }
+.glow .chart .zline { stroke: rgba(255, 255, 255, .06); stroke-dasharray: 2 4; }
+.glow .wviz .chart path[fill^="#"], .glow .zoom-chart .chart path[fill^="#"] { filter: none; }
+
+.glow .legend i[style*="#A7B1BC"], .glow .steps-list .sw[style*="#A7B1BC"] { background: linear-gradient(#8E98C9, #5A6290) !important; }
+.glow .legend i[style*="#4C8DF6"], .glow .steps-list .sw[style*="#4C8DF6"] { background: linear-gradient(#6FA8FF, #3D5BD9) !important; }
+.glow .legend i[style*="#22A574"], .glow .steps-list .sw[style*="#22A574"] { background: linear-gradient(#3DE0B5, #1B8F7A) !important; }
+.glow .legend i[style*="#E2A400"], .glow .steps-list .sw[style*="#E2A400"] { background: linear-gradient(#FFCB5C, #E08A1E) !important; }
+.glow .legend i[style*="#F2711C"], .glow .steps-list .sw[style*="#F2711C"] { background: linear-gradient(#FF9A55, #E2553A) !important; }
+.glow .legend i[style*="#DB3B33"], .glow .steps-list .sw[style*="#DB3B33"] { background: linear-gradient(#FF6B8A, #D63452) !important; }
+.glow .legend i[style*="#7D3FD3"], .glow .steps-list .sw[style*="#7D3FD3"] { background: linear-gradient(#B48CFF, #7246E0) !important; }
