@@ -30,8 +30,9 @@ function applyTheme() {
   const root = document.documentElement;
   if (feature("dark_mode")) root.dataset.theme = themePref(); else delete root.dataset.theme;
   root.classList.toggle("center-popups", feature("center_popups"));
-  const dark = root.dataset.theme === "dark" || (root.dataset.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0E151C" : "#F5F7F9");
+  root.classList.toggle("glow", feature("glow_ui"));
+  const dark = feature("glow_ui") || root.dataset.theme === "dark" || (root.dataset.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", feature("glow_ui") ? "#0A0C1B" : dark ? "#0E151C" : "#F5F7F9");
   document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", dark ? "dark" : "light");
   document.querySelectorAll("[data-theme-pick]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.themePick === themePref())));
   const st = document.getElementById("st-theme");
@@ -488,6 +489,42 @@ function ringHTML(score, tone) {
 
 let todayData = null;
 
+// Glow look: three concentric rings (coach's readiness, sleep score, Body Battery) with gradient strokes that glow.
+function glowHero(s, h, advice, tone) {
+  const rings = [
+    { k: "Gotowość", v: (s.readiness_score || 0) / 10, c: ["#20D9B8", "#7CF5DF"], tint: "#2FE6C8" },
+    h.sleep_score != null && { k: "Sen", v: h.sleep_score / 100, c: ["#6A5BFF", "#B6AAFF"], tint: "#9B8CFF" },
+    h.body_battery != null && { k: "Body Battery", v: h.body_battery / 100, c: ["#FF4F7B", "#FFB547"], tint: "#FF7A6B" },
+  ].filter(Boolean);
+  const C = 130, W = 15, gap = 22;
+  const svg = rings.map((r, i) => {
+    const rad = 112 - i * gap, len = 2 * Math.PI * rad, p = Math.max(0.02, Math.min(1, r.v));
+    return `<defs><linearGradient id="hr${i}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${r.c[1]}"/><stop offset="1" stop-color="${r.c[0]}"/></linearGradient></defs>
+      <circle class="track" cx="${C}" cy="${C}" r="${rad}" fill="none" stroke-width="${W}"/>
+      <circle class="value" cx="${C}" cy="${C}" r="${rad}" fill="none" stroke-width="${W}" style="stroke:url(#hr${i});--glow:${r.tint}"
+        stroke-dasharray="${len}" stroke-dashoffset="${len}" data-offset="${len * (1 - p)}"/>`;
+  }).join("");
+  const word = { green: "gotowy", amber: "ostrożnie", red: "odpoczynek" }[tone] || "";
+  return `<section class="glow-hero">
+    <button class="ring glow-rings" data-hero-info aria-label="Gotowość ${s.readiness_score || "brak"} na 10. Szczegóły pierścieni">
+      <svg viewBox="0 0 ${2 * C} ${2 * C}">${svg}</svg>
+      <div class="ring-num"><b>${s.readiness_score || "–"}</b><span><i class="dot tone-${tone}"></i>${word}</span></div></button>
+    <h2>${esc(advice)}</h2>
+    <ul class="hero-legend">${rings.map((r) => `<li><i style="background:${r.tint}"></i>${r.k}</li>`).join("")}</ul>
+    <p class="hero-hint">Dotknij pierścieni, żeby zobaczyć szczegóły</p></section>`;
+}
+function openHeroInfo() {
+  const s = todayData?.summary || {}, h = todayData?.sync?.health || {};
+  const row = (c, k, v, what) => `<li><span><i style="background:${c}"></i>${k}</span><b>${v}</b></li><li class="hi-what">${what}</li>`;
+  openSheet(`<div class="k">Pierścienie</div><h2 class="sheet-title">Jak się dziś masz</h2>
+    <ul class="kv-list hero-info">
+      ${row("#2FE6C8", "Gotowość", `${s.readiness_score ?? "–"} / 10`, "Ocena trenera z rana: sen, HRV, tętno spoczynkowe i obciążenie z ostatnich dni.")}
+      ${h.sleep_score != null ? row("#9B8CFF", "Sen", `${h.sleep_score} / 100`, `Wynik snu z Garmina${h.sleep_h ? `, ${hm(h.sleep_h * 3600)}` : ""}.`) : ""}
+      ${h.body_battery != null ? row("#FF7A6B", "Body Battery", `${h.body_battery} / 100`, `Zapas energii teraz${h.body_battery_high ? `, rano ${h.body_battery_high}` : ""}.`) : ""}
+    </ul>`);
+}
+document.addEventListener("click", (e) => { if (e.target.closest?.("[data-hero-info]")) openHeroInfo(); });
+
 // "Synchronizacja dziś 14:34" on top of Today; pull down to sync again.
 function syncLineHTML(ts) {
   if (!ts) return `<p class="sync-line" id="sync-line">Pociągnij w dół, żeby pobrać dane</p>`;
@@ -552,7 +589,7 @@ async function loadToday() {
 
   if (s) {
     const [tone, label, advice] = STATUS[s.status] || ["green", s.status, ""];
-    html += `<section class="hero">${ringHTML(s.readiness_score, tone)}
+    html += feature("glow_ui") ? glowHero(s, t.sync?.health || {}, advice || label, tone) : `<section class="hero">${ringHTML(s.readiness_score, tone)}
       <div><h2>${esc(advice || label)}</h2></div></section>
       ${v2 && t.done ? "" : `<p class="verdict">${esc(s.verdict)}</p>`}`;
     html += reportFacts(v2 ? (s.metrics || []).filter((m) => !/^\s*(trening|tydzień)\s*:/i.test(m)) : s.metrics, t.sync?.health);
@@ -611,8 +648,8 @@ async function loadToday() {
   if (s?.updated) html += `<p class="updated">Raport z ${esc(fmtTime(s.updated))}</p>`;
   box.innerHTML = html;
   loadRideCharts(box);
-  const ring = box.querySelector(".ring .value");
-  if (ring) requestAnimationFrame(() => requestAnimationFrame(() => (ring.style.strokeDashoffset = ring.dataset.offset)));
+  const rings = box.querySelectorAll(".ring .value");
+  if (rings.length) requestAnimationFrame(() => requestAnimationFrame(() => rings.forEach((r) => (r.style.strokeDashoffset = r.dataset.offset))));
   const btn = $("#today-report");
   if (btn) btn.addEventListener("click", () => runAction(btn));
   $("#go-password")?.addEventListener("click", () => { showTab("profile"); showSub("settings"); showSub("security"); setTimeout(() => $("#pw-new").focus(), 300); });
@@ -639,6 +676,8 @@ function dayTag(key, sel) {
   return sel && !isToday(sel) ? `<button class="day-tag" data-pick="${key}" data-date="">${esc(dayLong(sel))}<span aria-hidden="true">×</span><span class="sr-only">, pokaż dziś</span></button>` : "";
 }
 
+const GLOW_STAGE = { deep_s: "#5B4CF5", light_s: "#B8AEFF", rem_s: "#2FE6C8", awake_s: "#FFB547" };
+const stageC = (k, c) => (feature("glow_ui") ? GLOW_STAGE[k] : c);
 function sleepChart(h, hist) {
   const sel = trendSel.sleep, past = sel && !isToday(sel);
   const d = past ? dayRow(hist, sel) : h;
@@ -648,9 +687,9 @@ function sleepChart(h, hist) {
       <div class="viz-side">${d.sleep_score ? `<div><b>${d.sleep_score}</b> wynik</div>` : ""}${d.sleep_start ? `<div>${d.sleep_start}–${d.sleep_end}</div>` : ""}</div></div>`;
   if (total) {
     html += `<div class="stack-bar" role="img" aria-label="Fazy snu">${STAGES.filter(([k]) => d[k]).map(([k, label, c]) =>
-      `<span style="flex:${d[k]};background:${c}" data-tip="${label}: ${hm(d[k])}"></span>`).join("")}</div>
+      `<span style="flex:${d[k]};background:${stageC(k, c)}" data-tip="${label}: ${hm(d[k])}"></span>`).join("")}</div>
       <ul class="legend">${STAGES.filter(([k]) => d[k]).map(([k, label, c]) =>
-      `<li><i style="background:${c}"></i>${label}<b>${hm(d[k])}</b></li>`).join("")}</ul>`;
+      `<li><i style="background:${stageC(k, c)}"></i>${label}<b>${hm(d[k])}</b></li>`).join("")}</ul>`;
   } else if (past) html += `<p class="muted small">Brak faz snu dla tej nocy.</p>`;
   const nights = hist.filter((r) => r.sleep_h).slice(-7);
   if (nights.length >= 3) {
@@ -1111,6 +1150,8 @@ function sparkTile(m) {
     <div class="k">${m.title}</div><div class="big">${m.v}<small>${m.unit}</small></div>
     <svg class="spark-svg" viewBox="0 0 ${W} ${H}" aria-hidden="true">
       ${m.lo != null ? `<rect x="0" y="${y(m.hi).toFixed(1)}" width="${W}" height="${(y(m.lo) - y(m.hi)).toFixed(1)}" rx="3" class="band"/>` : ""}
+      ${feature("glow_ui") ? `<defs><linearGradient id="sp${m.key}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" class="s0"/><stop offset="1" class="s1"/></linearGradient></defs>
+        <path d="${line} L${x(last).toFixed(1)},${H} L${x(0).toFixed(1)},${H} Z" fill="url(#sp${m.key})" class="area"/>` : ""}
       <path d="${line}" class="line"/>${pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="${i === last ? 4.5 : 2.5}" class="${i === last ? `hg-dot tone-${m.tone}` : "dot"}"/>`).join("")}</svg>
     <div class="s spark-days"><span>${dayShort(pts[0].date)}</span><span>${isToday(pts[last].date) ? "dziś" : dayShort(pts[last].date)}</span></div></button>`;
 }
@@ -1136,7 +1177,7 @@ function openMetric(key) {
   if (!m) return;
   openSheet(`<div class="info-head"><div><div class="k">${m.title}</div><b>${m.v}</b><small>${m.unit}</small></div><span class="pill tone-${m.tone}">${m.word}</span></div>
     ${m.sub ? `<p class="info-sub">${esc(m.sub)}</p>` : ""}
-    ${m.pts.length >= 2 ? `<h3>Ostatnie dni</h3>${metricChart(m)}` : ""}
+    ${m.pts.length >= 2 ? `<h3>Ostatnie dni</h3><div style="--tint:var(--${key === "hrv" ? "teal" : "rose"}, var(--accent))">${metricChart(m)}</div>` : ""}
     <h3>Co to jest</h3><p>${INFO[key].what}</p>
     <h3>Co to znaczy dziś</h3><p>${ADVICE[m.tone]}</p>`);
 }
@@ -1145,7 +1186,7 @@ document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-
 function batteryV2(h) {
   if (h.body_battery == null) return "";
   const now = h.body_battery, hi = Math.max(h.body_battery_high || now, now), used = hi - now;
-  return `<div class="viz-card">
+  return `<div class="viz-card bb-card">
     <div class="viz-head"><div><div class="k">Body Battery</div><div class="big">${now}<small>/ 100</small></div></div>
       <div class="viz-side">${used > 0 ? `<div>rano ${hi}</div><div>zużyte ${used}</div>` : ""}</div></div>
     <div class="bb-bar" role="img" aria-label="Body Battery: zostało ${now}, zużyte od rana ${used}">
