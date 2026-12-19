@@ -501,20 +501,6 @@ function sqStat(v, unit, label, pct, tone) {
   return `<div class="sq-stat"><p><b class="t-${tone}" data-count="${v}">${v}</b><small>${unit}</small></p><span>${label}</span>
     <div class="mbar" aria-hidden="true"><i class="t-${tone}" style="--x:0%" data-x="${Math.max(4, Math.min(96, pct)).toFixed(0)}%"></i></div></div>`;
 }
-// A dotted round "plate" with a dashed ring and markers: the value is the coloured marker's place on the ring.
-function sqPlate(pct, tone) {
-  const C = 60, dots = [];
-  for (let y = -54; y <= 54; y += 9) for (let x = -54; x <= 54; x += 9) {
-    const d = Math.hypot(x, y * 1.1);
-    if (d < 52 && d > 34) dots.push(`<circle cx="${C + x}" cy="${C + y}" r="1.9"/>`);
-  }
-  const a = (-90 + 360 * Math.max(0, Math.min(1, pct))) * Math.PI / 180, mx = C + 24 * Math.cos(a), my = C + 24 * Math.sin(a);
-  return `<svg class="sq-plate" viewBox="0 0 120 120" aria-hidden="true"><path d="M60 4 C96 2 118 30 114 64 C110 100 82 118 56 116 C24 114 4 92 6 60 C8 26 28 6 60 4Z" class="pl-edge"/>
-    <g class="pl-dots">${dots.join("")}</g><circle cx="60" cy="60" r="24" class="pl-ring"/>
-    <circle cx="${(C + 24 * Math.cos(a + 2.2)).toFixed(1)}" cy="${(C + 24 * Math.sin(a + 2.2)).toFixed(1)}" r="4" class="pl-w"/>
-    <circle cx="${(C + 24 * Math.cos(a + 4.1)).toFixed(1)}" cy="${(C + 24 * Math.sin(a + 4.1)).toFixed(1)}" r="4" class="pl-w"/>
-    <circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="5" class="pl-m t-${tone}"/></svg>`;
-}
 const CAP = `<span class="cap" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M4 10h11M11 5.5L15.5 10 11 14.5"/></svg></span>`;
 function sqTop(t) {
   const s = t.summary || {}, h = t.sync?.health || {}, hist = t.history || [];
@@ -535,15 +521,13 @@ function sqTop(t) {
     const good = true, used = (h.body_battery_high || h.body_battery) - h.body_battery;  // the one green card, like the reference
     cards.push(`<button class="sq-card sq-mini sq-green" data-info="battery" aria-label="Body Battery ${h.body_battery}. Szczegóły">
       <h2>Body Battery</h2><p>zapas energii</p>
-      <div class="sq-num"><b data-count="${h.body_battery}">${h.body_battery}</b><small>%</small>${used > 0 ? `<em class="${good ? "" : "t-bad"}">−${used} <small>od rana</small></em>` : ""}</div>
-      ${sqPlate(h.body_battery / 100, good ? "good" : "bad")}</button>`);
+      <div class="sq-num"><b data-count="${h.body_battery}">${h.body_battery}</b><small>%</small>${used > 0 ? `<em class="${good ? "" : "t-bad"}">−${used} <small>od rana</small></em>` : ""}</div></button>`);
   }
   if (r) {
     const hrs = Math.ceil(r.left / 60), rt = r.left === 0 ? "good" : hrs > 48 ? "bad" : hrs > 24 ? "mid" : "good";
     cards.push(`<button class="sq-card sq-mini" data-recovery-info aria-label="Czas regeneracji ${hrs} godzin. Szczegóły">
       <h2>Regeneracja</h2><p>do pełnej formy</p>
-      <div class="sq-num"><b data-count="${r.left ? hrs : 0}">${r.left ? hrs : 0}</b><small>h</small><em class="t-${rt}">${r.left ? (hrs > 48 ? "długo" : hrs > 24 ? "ponad dobę" : "wkrótce") : "gotowy"}</em></div>
-      ${sqPlate(1 - Math.min(1, r.left / 4320), rt)}</button>`);
+      <div class="sq-num"><b data-count="${r.left ? hrs : 0}">${r.left ? hrs : 0}</b><small>h</small><em class="t-${rt}">${r.left ? (hrs > 48 ? "długo" : hrs > 24 ? "ponad dobę" : "wkrótce") : "gotowy"}</em></div></button>`);
   }
   if (cards.length) html += `<div class="sq-pair">${cards.join("")}</div>`;
   if (feature("plan_v2")) html += `<button class="sq-card sq-week" data-go-plan aria-label="Ten tydzień: przejdź do planu" hidden>

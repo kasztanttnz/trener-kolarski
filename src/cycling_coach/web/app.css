@@ -1384,7 +1384,7 @@ details.plan-day[open]:has(.zoom-chart) > summary .wviz { display: none; }
 .sq-card { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; }
 .sq-mini .sq-num { position: relative; z-index: 1; }
 .sq-plate { width: 116px; height: 116px; right: -20px; bottom: -26px; opacity: .9; }
-.sq-mini { min-height: 232px; }
+.sq-mini { min-height: 0; padding-bottom: 22px; }
 .sq-week .sq-big { flex-direction: column; align-items: flex-start; gap: 6px; }
 .sq-week .sq-big b { font-size: 52px; }
 .sq-week .sq-big em { text-align: left; max-width: none; }
