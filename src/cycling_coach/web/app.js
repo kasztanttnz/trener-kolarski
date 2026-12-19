@@ -132,7 +132,8 @@ function condsHTML(date, conds) {
 // Description of a planned workout: plain prose, or (with the plan_conditions feature) prose plus the condition boxes.
 function planDescHTML(p) {
   if (!feature("plan_conditions")) return `<div class="prose">${md(p.description)}</div>`;
-  const { body, conds } = splitConditions(p.description);
+  let { body, conds } = splitConditions(p.description);
+  if (conds.length) body = body.replace(/^#{1,3}\s*Warunki:?\s*$/gim, "");
   return `${body.trim() ? `<div class="prose">${md(body)}</div>` : ""}${condsHTML(p.date, conds)}`;
 }
 document.addEventListener("click", (e) => {
@@ -168,6 +169,8 @@ function planBadges(p) {
   if (p.garmin_workout_id) b.push(["Wgrano do Garmina", "ok"]);
   return b.length ? `<div class="badges">${b.map(([t, c]) => `<span class="badge ${c}">${c === "ok" ? CHECK : ""}${esc(t)}</span>`).join("")}</div>` : "";
 }
+// plan_v2: titles without the coach's bracketed asides ("30/30 2x6 (repeatability)" -> "30/30 2x6")
+const cleanTitle = (t) => { if (!feature("plan_v2")) return t; const c = String(t || "").replace(/\s*\([^()]*\)/g, "").trim(); return c || t; };
 const CHECK = '<svg viewBox="0 0 16 16" class="chk" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>';
 
 // --- workout profile: intervals drawn by power zone (Coggan zones, % of FTP) ---
@@ -213,33 +216,57 @@ function workoutTotal(p) {
   return flatten(d.steps, d.ftp || p.ftp).reduce((a, x) => a + x.s, 0);
 }
 
-function workoutViz(p, part = "all") {
+// Each flat segment remembers which step of the list it came from (top index, and child index inside a repeat).
+function flattenTagged(steps, ftp) {
+  const out = [], seg = (st, top, child) => ({ ...st, w: stepWatts(st, ftp), s: Number(st.duration_s) || 0, top, child });
+  (steps || []).forEach((st, i) => {
+    if (st.kind !== "repeat") { out.push(seg(st, i, null)); return; }
+    for (let r = 0; r < (st.times || 1); r++) (st.steps || []).forEach((c, j) =>
+      c.kind === "repeat" ? flatten([c], ftp).forEach((x) => out.push({ ...x, top: i, child: j })) : out.push(seg(c, i, j)));
+  });
+  return out;
+}
+const mmss = (s) => { const m = Math.floor(s / 60), r = Math.round(s % 60); return r ? `${m}′${String(r).padStart(2, "0")}″` : `${m}′`; };
+
+// sel = {top, child}: zoom the chart to that step (plan_v2) - the step in full colour, its neighbours faded.
+function workoutViz(p, part = "all", sel = null) {
   const d = p.details ? JSON.parse(p.details) : {};
   const ftp = d.ftp || p.ftp;
-  const segs = flatten(d.steps, ftp).filter((x) => x.s > 0);
+  const segs = flattenTagged(d.steps, ftp).filter((x) => x.s > 0);
   if (!segs.length || !ftp) return "";
   const total = segs.reduce((a, x) => a + x.s, 0);
   const W = 320, PW = 296, H = 142, top = 6, base = 138;
   const maxW = Math.max(ftp * 1.3, ...segs.map((x) => (x.w ? x.w[1] * 1.05 : 0)));
   const y = (w) => base - (w / maxW) * (base - top);
-  let t = 0;
-  const bars = segs.map((x) => {
-    const x0 = (t / total) * PW, w = Math.max(1, (x.s / total) * PW - (segs.length > 40 ? 0.5 : 1));
-    t += x.s;
+  { let t0 = 0; for (const x of segs) { x.t0 = t0; t0 += x.s; } }
+  const isSel = (x) => sel && x.top === sel.top && (sel.child == null || x.child === sel.child);
+  let from = 0, to = total;
+  if (sel && segs.some(isSel)) {
+    // a step inside a repeat: its first round (the others stay visible, faded, around it); the "4×" head: the whole block
+    const picked = segs.filter(isSel), lastP = sel.child != null ? picked[0] : picked[picked.length - 1];
+    const a = picked[0].t0, b = lastP.t0 + lastP.s;
+    const pad = Math.max(sel.child != null ? 60 : 20, (b - a) * 0.35);
+    from = Math.max(0, a - pad); to = Math.min(total, b + pad);
+  } else sel = null;
+  const X = (t) => (t - from) / (to - from) * PW;
+  const shown = segs.filter((x) => x.t0 + x.s > from && x.t0 < to);
+  const bars = shown.map((x) => {
+    const x0 = Math.max(0, X(x.t0)), w = Math.max(1, Math.min(PW, X(x.t0 + x.s)) - x0 - (shown.length > 40 ? 0.5 : 1));
     const hiW = x.w ? x.w[1] : ftp * 0.5, pct = Math.round((x.w ? (x.w[0] + x.w[1]) / 2 : ftp * 0.5) / ftp * 100);
     const z = zoneOf(pct);
     const tipText = `${KIND[x.kind] || "Krok"} ${dur(x.s)}${x.w ? `: ${x.w[0]}–${x.w[1]} W (${Math.round(x.w[0] / ftp * 100)}–${Math.round(x.w[1] / ftp * 100)}% FTP)` : ""}${x.cadence_low ? `, kadencja ${x.cadence_low}–${x.cadence_high}` : ""}`;
-    return `<path d="M${x0.toFixed(1)},${base} V${(y(hiW) + 2).toFixed(1)} q0,-2 2,-2 h${Math.max(0, w - 4).toFixed(1)} q2,0 2,2 V${base} z" fill="${z[3]}" data-tip="${esc(tipText)}"/>`;
+    return `<path d="M${x0.toFixed(1)},${base} V${(y(hiW) + 2).toFixed(1)} q0,-2 2,-2 h${Math.max(0, w - 4).toFixed(1)} q2,0 2,2 V${base} z" fill="${z[3]}"${sel && !isSel(x) ? ' opacity=".28"' : ""} data-tip="${esc(tipText)}"/>`;
   }).join("");
   // time in zones, for the legend
   const inZone = {};
   for (const x of segs) { const pct = x.w ? (x.w[0] + x.w[1]) / 2 / ftp * 100 : 50; const z = zoneOf(pct)[1]; inZone[z] = (inZone[z] || 0) + x.s; }
   const legend = ZONES.filter(([, z]) => inZone[z]).map(([, z, name, c]) => `<li><i style="background:${c}"></i>${z} ${name}<b>${dur(inZone[z])}</b></li>`).join("");
-  const chart = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Profil treningu, ${dur(total)}">
+  const chart = `<svg class="chart${sel ? " zoomed" : ""}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${sel ? `Przybliżony fragment ${mmss(from)}–${mmss(to)}` : `Profil treningu, ${dur(total)}`}">
       ${zoneBackdrop(PW, W, top, base, ftp, maxW)}${bars}
       <line x1="0" x2="${PW}" y1="${y(ftp)}" y2="${y(ftp)}" class="ref"/>
       <text x="2" y="${y(ftp) - 3}" class="ref-label">FTP ${Math.round(ftp)} W</text>
       <line x1="0" x2="${PW}" y1="${base}" y2="${base}" class="baseline"/>
+      ${sel ? `<text x="3" y="${base - 4}" class="zoom-t">${mmss(from)}</text><text x="${PW - 3}" y="${base - 4}" text-anchor="end" class="zoom-t">${mmss(to)}</text>` : ""}
     </svg>`;
   const details = `<ul class="legend zones">${legend}</ul>${stepsList(d.steps, ftp)}`;
   if (part === "chart") return `<div class="wviz">${chart}</div>`;
@@ -274,7 +301,7 @@ async function loadRideCharts(root) {
     const [src, id] = el.dataset.ride.split(":");
     try {
       if (!rideCache.has(el.dataset.ride)) rideCache.set(el.dataset.ride, await api(`/api/ride/${src}/${id}`));
-      el.innerHTML = rideChartHTML(rideCache.get(el.dataset.ride));
+      el.innerHTML = el.dataset.mode === "hr" ? hrChartHTML(rideCache.get(el.dataset.ride)) : rideChartHTML(rideCache.get(el.dataset.ride));
     } catch (e) { el.innerHTML = `<p class="muted small">Nie udało się wczytać wykresu: ${esc(e.message)}</p>`; }
   }
 }
@@ -284,11 +311,11 @@ function stepsList(steps, ftp) {
     const w = stepWatts(st, ftp), z = w ? zoneOf((w[0] + w[1]) / 2 / ftp * 100) : null;
     return `<span class="sw" style="background:${z ? z[3] : "#A7B1BC"}"></span><span class="sd">${dur(Number(st.duration_s) || 0)}</span>
       <span class="st">${w ? `${w[0]}–${w[1]} W` : KIND[st.kind] || ""}${st.cadence_low ? ` <em>${st.cadence_low}–${st.cadence_high} rpm</em>` : ""}</span>
-      <span class="sk">${esc(KIND[st.kind] || "")}${st.note ? ` · ${esc(st.note)}` : ""}</span>`;
+      <span class="sk">${esc(KIND[st.kind] || "")}${st.note && cleanTitle(st.note) ? ` · ${esc(cleanTitle(st.note))}` : ""}</span>`;
   };
-  return `<ol class="steps-list">${(steps || []).map((st) => st.kind === "repeat"
-    ? `<li class="rep"><div class="rep-head">${st.times}×</div><ol>${(st.steps || []).map((c) => `<li>${line(c)}</li>`).join("")}</ol></li>`
-    : `<li>${line(st)}</li>`).join("")}</ol>`;
+  return `<ol class="steps-list">${(steps || []).map((st, i) => st.kind === "repeat"
+    ? `<li class="rep"><div class="rep-head" data-step="${i}">${st.times}×</div><ol>${(st.steps || []).map((c, j) => `<li data-step="${i}.${j}">${line(c)}</li>`).join("")}</ol></li>`
+    : `<li data-step="${i}">${line(st)}</li>`).join("")}</ol>`;
 }
 
 // --- messages: chat (everything except notes) and notes (note + coach answer underneath) ---
@@ -469,11 +496,12 @@ function syncLineHTML(ts) {
   return `<p class="sync-line" id="sync-line"><span class="sync-dot" aria-hidden="true"></span>Synchronizacja ${esc(when)}</p>`;
 }
 
-function openWorkout(t) {
+function openWorkout(t, wasPlan = false) {
   const pp = { ...t.plan, ftp: t.ftp }, total = workoutTotal(pp);
-  $("#workout-body").innerHTML = `<p class="muted small">Trening na dziś</p><h2 id="workout-title" class="sheet-title">${esc(t.plan.title)}</h2>
+  $("#workout-body").innerHTML = `<p class="muted small">${wasPlan ? "Co było w planie" : "Trening na dziś"}</p><h2 id="workout-title" class="sheet-title">${esc(cleanTitle(t.plan.title))}</h2>
     ${total ? `<div class="plan-meta">${dur(total)}</div>` : ""}${planBadges(t.plan)}
-    ${workoutViz(pp, "all")}<h3>Opis trenera</h3>${planDescHTML({ ...t.plan, date: t.plan.date || localISO() })}`;
+    ${feature("plan_v2") ? `<div class="zoom-wrap">${zoomBox(pp)}${workoutViz(pp, "details")}</div>` : workoutViz(pp, "all")}<h3>Opis trenera</h3>${planDescHTML({ ...t.plan, date: t.plan.date || localISO() })}`;
+  zoomPlans.today = pp; $("#workout-body").dataset.zoomPlan = "today";
   $("#workout-sheet").showModal();
 }
 document.addEventListener("click", (e) => { if (e.target.id === "workout-sheet") e.target.close(); });
@@ -509,7 +537,9 @@ async function loadToday() {
   let t;
   try { t = await api("/api/today"); } catch (e) { box.innerHTML = `<p class="error">Nie udało się wczytać ekranu: ${esc(e.message)}</p>`; return; }
   if (!t.onboarded) { box.innerHTML = welcomeHTML(); bindWelcome(); return; }
-  const s = t.summary;
+  const s = t.summary, v2 = feature("today_layout");
+  // New layout: tips go on top, and tips for tomorrow's ride wait until that day.
+  const tips = (s?.tips || []).filter((x) => !(v2 && /^\s*jutro\b/i.test(x)));
   todayData = t;
   if (!claudeState) { try { claudeState = await api("/api/claude"); } catch { /* shown in Profil */ } }
   let html = syncLineHTML(t.sync?.synced);
@@ -524,8 +554,9 @@ async function loadToday() {
     const [tone, label, advice] = STATUS[s.status] || ["green", s.status, ""];
     html += `<section class="hero">${ringHTML(s.readiness_score, tone)}
       <div><h2>${esc(advice || label)}</h2></div></section>
-      <p class="verdict">${esc(s.verdict)}</p>`;
-    html += reportFacts(s.metrics, t.sync?.health);
+      ${v2 && t.done ? "" : `<p class="verdict">${esc(s.verdict)}</p>`}`;
+    html += reportFacts(v2 ? (s.metrics || []).filter((m) => !/^\s*(trening|tydzień)\s*:/i.test(m)) : s.metrics, t.sync?.health);
+    if (v2 && tips.length) html += `<section class="group tips-top"><h2>Wskazówki</h2><ul class="tips">${tips.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></section>`;
   } else {
     html += `<section class="empty-state">
       <h2>Raport na dziś jeszcze nie jest gotowy</h2>
@@ -543,7 +574,17 @@ async function loadToday() {
 
   if (t.sync?.health) html += statusHTML(t.sync.health, t.history || []);
 
-  if (t.done) {
+  if (t.done && v2) {
+    const a = t.done, stat = (v, u, k) => v ? `<div><p><b>${num(v)}</b>${u ? `<small>${u}</small>` : ""}</p><span>${k}</span></div>` : "";
+    html += `<section class="group"><div class="done-card">
+      <div class="done-head"><span class="done-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg></span>
+        <div><h2>Wszystko zrobione na dziś</h2><p>${esc(cleanTitle(a.name || "Trening"))}</p></div></div>
+      ${rideSwitch()}
+      <div class="act-stats">${stat(a.min, "min", "czas")}${stat(a.km, "km", "dystans")}${stat(a.np_w || a.avg_w, "W", a.np_w ? "NP" : "średnio")}${stat(a.avg_hr, "bpm", "tętno")}${stat(a.tss, "", "TSS")}</div>
+      <div class="ride-chart" data-ride="${esc(a.source)}:${esc(a.id)}"><p class="muted small">Wczytuję wykres…</p></div>
+      <div class="done-actions"><button class="ghost" id="done-ride">Zobacz trening</button>${t.plan ? `<button class="ghost" id="done-plan">Co było w planie</button>` : ""}</div>
+    </div></section>`;
+  } else if (t.done) {
     const a = t.done, stat = (v, u, k) => v ? `<div><p><b>${num(v)}</b>${u ? `<small>${u}</small>` : ""}</p><span>${k}</span></div>` : "";
     html += `<section class="group"><div class="done-card">
       <div class="done-head"><span class="done-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg></span>
@@ -562,9 +603,9 @@ async function loadToday() {
   html += `</section>`;
   }
 
-  if (s?.tips?.length) html += `<section class="group"><h2>Wskazówki</h2><ul class="tips">${s.tips.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></section>`;
+  if (!v2 && s?.tips?.length) html += `<section class="group"><h2>Wskazówki</h2><ul class="tips">${s.tips.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></section>`;
   if (t.sync?.health) html += `<section class="group"><h2>Sen i trendy</h2>${recoveryHTML(t.sync.health, t.history || [], true)}</section>`;
-  if (t.events?.length) html += `<section class="group"><h2>Najbliższe starty</h2>${eventsHTML(t.events)}</section>`;
+  if (!v2 && t.events?.length) html += `<section class="group"><h2>Najbliższe starty</h2>${eventsHTML(t.events)}</section>`;
   if (t.goals?.length) html += `<section class="group"><h2>Cele</h2>${goalsHTML(t.goals)}</section>`;
   if (s?.updated) html += `<p class="updated">Raport z ${esc(fmtTime(s.updated))}</p>`;
   box.innerHTML = html;
@@ -576,6 +617,8 @@ async function loadToday() {
   $("#go-password")?.addEventListener("click", () => { showTab("profile"); showSub("settings"); showSub("security"); setTimeout(() => $("#pw-new").focus(), 300); });
   $("#go-claude")?.addEventListener("click", openClaudeChoice);
   $("#workout-more")?.addEventListener("click", () => openWorkout(t));
+  $("#done-plan")?.addEventListener("click", () => openWorkout(t, true));
+  $("#done-ride")?.addEventListener("click", () => openDoneRide(t.done));
   const go = $("#go-profile");
   if (go) go.addEventListener("click", () => { showTab("profile"); showSub("settings"); });
 }
@@ -617,14 +660,17 @@ function sleepChart(h, hist) {
       <line x1="0" x2="${W}" y1="${y(target)}" y2="${y(target)}" class="ref"/><text x="0" y="${y(target) - 4}" class="ref-label">cel 7,5 h</text>
       ${nights.map((r, i) => {
         const x = i * step + (step - bw) / 2, hgt = base - y(r.sleep_h), today = isToday(r.date), on = r.date === shown;
-        const cls = today ? (past ? "bar-now dim" : "bar-now") : on ? "bar-sel" : "bar";
+        // new layout: each night coloured by sleep quality (Garmin score): green good, orange so-so, red poor
+        const q = feature("today_layout") && r.sleep_score ? (r.sleep_score >= 80 ? "good" : r.sleep_score >= 60 ? "ok" : "bad") : "";
+        const cls = q ? `bar-q q-${q}${on ? " on" : ""}` : today ? (past ? "bar-now dim" : "bar-now") : on ? "bar-sel" : "bar";
         return `<g class="pick" data-pick="sleep" data-date="${r.date}" role="button" aria-label="${dayLong(r.date)}: ${num(r.sleep_h)} h">
           <rect x="${i * step}" y="0" width="${step}" height="${H}" fill="transparent"/>
           <path d="M${x},${base} v${-(hgt - 4)} q0,-4 4,-4 h${bw - 8} q4,0 4,4 v${hgt - 4} z" class="${cls}"/>
           ${on ? `<text x="${x + bw / 2}" y="${y(r.sleep_h) - 5}" text-anchor="middle" class="val">${num(r.sleep_h)}</text>` : ""}
           <text x="${x + bw / 2}" y="${H - 4}" text-anchor="middle" class="axis${today ? " today" : ""}">${today ? "dziś" : dayShort(r.date)}</text></g>`;
       }).join("")}
-      <line x1="0" x2="${W}" y1="${base}" y2="${base}" class="baseline"/></svg>`;
+      <line x1="0" x2="${W}" y1="${base}" y2="${base}" class="baseline"/></svg>
+      ${feature("today_layout") && nights.some((r) => r.sleep_score) ? `<ul class="legend sleep-q"><li><i class="q-good"></i>dobry sen</li><li><i class="q-ok"></i>przeciętny</li><li><i class="q-bad"></i>słaby</li></ul>` : ""}`;
   }
   return html + `</div>`;
 }
@@ -713,7 +759,8 @@ function recoveryHTML(h, hist, skipGauged = false) {
       ? `<button class="tile vo2-tile" data-vo2-info aria-label="VO2max ${num(h.vo2max)}. Wykres i opis"><div class="k">VO2max</div><div class="v">${num(h.vo2max)}</div><div class="s">ml/kg/min</div><span class="chev-r" aria-hidden="true"></span></button>`
       : `<div class="tile"><div class="k">VO2max</div><div class="v">${num(h.vo2max)}</div></div>`),
   ].filter(Boolean);
-  return `<div class="viz">${sleepChart(h, hist)}${hrvChart(h, hist)}<div class="viz-pair">${rhrChart(h, hist)}${batteryHTML(h)}</div></div>
+  const viz = feature("today_layout") ? recoveryVizV2(h, hist) : `${sleepChart(h, hist)}${hrvChart(h, hist)}<div class="viz-pair">${rhrChart(h, hist)}${batteryHTML(h)}</div>`;
+  return `<div class="viz">${viz}</div>
     ${rest.length ? `<div class="tiles${feature("vo2max_detail") ? " half-status" : ""}">${rest.join("")}</div>` : ""}`;
 }
 
@@ -851,6 +898,12 @@ function statusHTML(h, hist) {
     bars.push(`<button class="gbar" data-info="rhr" aria-label="Tętno spoczynkowe ${h.resting_hr} bpm, ${w}. Szczegóły"><div class="gbar-head"><div><div class="k">Tętno spoczynkowe</div><b>${h.resting_hr}</b><small>bpm</small></div>${w === "w normie" ? "" : `<span class="pill tone-${tone}">${w}</span>`}</div>
       ${scaleBar(h.resting_hr, avg - 2, avg + 2, Math.min(h.resting_hr, avg) - 6, Math.max(h.resting_hr, avg) + 6, tone)}
       <div class="s">Zwykle ok. ${avg} bpm (${diff > 0 ? "+" : ""}${diff} dziś)</div></button>`);
+  }
+  if (feature("today_layout")) {
+    const ms = ["hrv", "rhr"].map((k) => metricState(k, h, hist)).filter(Boolean);
+    if (!out.length && !ms.length) return "";
+    return `<section class="group"><h2>Stan organizmu</h2><div class="gauges">${out.join("")}</div>
+      ${ms.length ? `<div class="gauges half">${ms.map(halfTile).join("")}</div>` : ""}<p class="hint-tap">Dotknij, żeby zobaczyć, co oznacza każdy wynik.</p></section>`;
   }
   if (!out.length && !bars.length) return "";
   return `<section class="group"><h2>Stan organizmu</h2><div class="gauges">${out.join("")}</div>${bars.join("")}<p class="hint-tap">Dotknij, żeby zobaczyć, co oznacza każdy wynik.</p></section>`;
@@ -1003,6 +1056,160 @@ function renderVo2() {
     <p>Interwały w strefie 5 (np. 4–5 × 4 min na 106–120% FTP), regularna Z2, dobry sen. Spadek wagi też podnosi VO2max, bo liczy się na kilogram.</p>`;
 }
 
+// --- Today, new layout (today_layout feature): HRV and resting HR as half-circle gauges and small trend tiles ---
+function metricState(key, h, hist) {
+  if (key === "hrv") {
+    if (h.hrv_ms == null) return null;
+    const lo = h.hrv_low, hi = h.hrv_high, v = h.hrv_ms;
+    const [word, tone] = lo && v < lo ? ["poniżej normy", v < lo - 5 ? "red" : "amber"] : hi && v > hi ? ["powyżej normy", "amber"] : ["w normie", "green"];
+    return { key, title: "HRV w nocy", v, unit: "ms", lo, hi, word, tone, norm: lo ? `norma ${lo}–${hi}` : "",
+      sub: lo ? `Twoja norma z ostatnich tygodni: ${lo}–${hi} ms.` : "",
+      pts: hist.filter((r) => r.hrv_ms).map((r) => ({ date: r.date, v: r.hrv_ms })) };
+  }
+  if (h.resting_hr == null) return null;
+  const prev = hist.filter((r) => r.resting_hr && !isToday(r.date)).map((r) => r.resting_hr);
+  const avg = prev.length >= 3 ? Math.round(prev.reduce((a, b) => a + b, 0) / prev.length) : null;
+  const v = h.resting_hr, diff = avg != null ? v - avg : 0;
+  const [word, tone] = diff >= 6 ? ["wyraźnie podwyższone", "red"] : diff >= 3 ? ["podwyższone", "amber"] : diff <= -3 ? ["niższe niż zwykle", "green"] : ["w normie", "green"];
+  return { key: "rhr", title: "Tętno spoczynkowe", v, unit: "bpm", lo: avg != null ? avg - 2 : null, hi: avg != null ? avg + 2 : null, word, tone,
+    norm: avg != null ? `zwykle ok. ${avg}` : "",
+    sub: avg != null ? `Zwykle ok. ${avg} bpm (średnia z ${prev.length} dni), dziś ${diff > 0 ? "+" : ""}${diff}.` : "",
+    pts: hist.filter((r) => r.resting_hr).map((r) => ({ date: r.date, v: r.resting_hr })) };
+}
+
+// Half circle: grey track, the normal range in soft green, a dot at today's value; the number sits inside.
+function halfGauge(m) {
+  const vals = [m.v, m.lo ?? m.v, m.hi ?? m.v], span = Math.max(8, Math.max(...vals) - Math.min(...vals));
+  const min = Math.min(...vals) - span * 0.4, max = Math.max(...vals) + span * 0.4;
+  const cx = 60, cy = 58, r = 46;
+  const pt = (v) => { const a = Math.PI * (1 - Math.max(0, Math.min(1, (v - min) / (max - min)))); return [cx + r * Math.cos(a), cy - r * Math.sin(a)]; };
+  const arc = (a, b) => { const [x1, y1] = pt(a), [x2, y2] = pt(b); return `M${x1.toFixed(1)},${y1.toFixed(1)} A${r},${r} 0 0 1 ${x2.toFixed(1)},${y2.toFixed(1)}`; };
+  const [vx, vy] = pt(m.v);
+  return `<svg class="hgauge" viewBox="0 0 120 66" aria-hidden="true">
+    <path d="${arc(min, max)}" class="hg-track"/>${m.lo != null ? `<path d="${arc(m.lo, m.hi)}" class="hg-norm"/>` : ""}
+    <circle cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="7" class="hg-dot tone-${m.tone}"/>
+    <text x="60" y="52" text-anchor="middle" class="hg-num">${m.v}</text><text x="60" y="64" text-anchor="middle" class="hg-unit">${m.unit}</text></svg>`;
+}
+function halfTile(m) {
+  return `<button class="htile" data-metric="${m.key}" aria-label="${m.title} ${m.v} ${m.unit}, ${m.word}. Szczegóły">
+    <div class="k">${m.title}</div>${halfGauge(m)}
+    <div class="s">${m.word === "w normie" ? esc(m.norm) : `<span class="pill tone-${m.tone}">${m.word}</span>`}</div></button>`;
+}
+// A glance at the last few days: line, normal range, today's dot in the state colour.
+function sparkTile(m) {
+  const pts = m.pts.slice(-5), W = 140, H = 46, L = 6, R = 6, T = 8, B = 8;
+  const vals = pts.map((p) => p.v).concat(m.lo != null ? [m.lo, m.hi] : []);
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = Math.max(1.5, (hi - lo) * 0.15); lo -= pad; hi += pad;
+  const x = (i) => L + (i / Math.max(1, pts.length - 1)) * (W - L - R), y = (v) => T + (hi - v) / (hi - lo) * (H - T - B);
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ");
+  const last = pts.length - 1;
+  return `<button class="htile spark" data-metric="${m.key}" aria-label="${m.title}: ostatnie ${pts.length} dni, dziś ${m.v} ${m.unit}. Szczegóły">
+    <div class="k">${m.title}</div><div class="big">${m.v}<small>${m.unit}</small></div>
+    <svg class="spark-svg" viewBox="0 0 ${W} ${H}" aria-hidden="true">
+      ${m.lo != null ? `<rect x="0" y="${y(m.hi).toFixed(1)}" width="${W}" height="${(y(m.lo) - y(m.hi)).toFixed(1)}" rx="3" class="band"/>` : ""}
+      <path d="${line}" class="line"/>${pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="${i === last ? 4.5 : 2.5}" class="${i === last ? `hg-dot tone-${m.tone}` : "dot"}"/>`).join("")}</svg>
+    <div class="s spark-days"><span>${dayShort(pts[0].date)}</span><span>${isToday(pts[last].date) ? "dziś" : dayShort(pts[last].date)}</span></div></button>`;
+}
+// Detail sheet: the gauge, every day we have with its value, what the number means.
+function metricChart(m) {
+  const pts = m.pts, W = 320, H = 150, L = 8, R = 8, T = 22, B = 24;
+  const vals = pts.map((p) => p.v).concat(m.lo != null ? [m.lo, m.hi] : []);
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = Math.max(2, (hi - lo) * 0.12); lo -= pad; hi += pad;
+  const x = (i) => L + (i / Math.max(1, pts.length - 1)) * (W - L - R), y = (v) => T + (hi - v) / (hi - lo) * (H - T - B);
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ");
+  return `<svg class="chart metric-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${m.title} w ostatnich ${pts.length} dniach">
+    ${m.lo != null ? `<rect x="0" y="${y(m.hi).toFixed(1)}" width="${W}" height="${(y(m.lo) - y(m.hi)).toFixed(1)}" rx="4" class="band"/>` : ""}
+    <path d="${line}" class="line"/>
+    ${pts.map((p, i) => { const now = isToday(p.date);
+      return `<g data-tip="${esc(dayLong(p.date))}: ${p.v} ${m.unit}"><rect x="${(x(i) - 14).toFixed(1)}" y="0" width="28" height="${H}" fill="transparent"/>
+        <circle cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="${now ? 5 : 3}" class="${now ? `hg-dot tone-${m.tone}` : "dot"}"/>
+        <text x="${x(i).toFixed(1)}" y="${(y(p.v) - 9).toFixed(1)}" text-anchor="middle" class="val${now ? "" : " soft"}">${p.v}</text>
+        <text x="${x(i).toFixed(1)}" y="${H - 6}" text-anchor="middle" class="axis${now ? " today" : ""}">${now ? "dziś" : dayShort(p.date)}</text></g>`; }).join("")}
+  </svg>${m.lo != null ? `<p class="muted small">Zielone pole: ${m.key === "hrv" ? "Twoja norma HRV" : "Twoje zwykłe tętno spoczynkowe"}.</p>` : ""}`;
+}
+function openMetric(key) {
+  const m = metricState(key, todayData?.sync?.health || {}, todayData?.history || []);
+  if (!m) return;
+  openSheet(`<div class="info-head"><div><div class="k">${m.title}</div><b>${m.v}</b><small>${m.unit}</small></div><span class="pill tone-${m.tone}">${m.word}</span></div>
+    ${m.sub ? `<p class="info-sub">${esc(m.sub)}</p>` : ""}
+    ${m.pts.length >= 2 ? `<h3>Ostatnie dni</h3>${metricChart(m)}` : ""}
+    <h3>Co to jest</h3><p>${INFO[key].what}</p>
+    <h3>Co to znaczy dziś</h3><p>${ADVICE[m.tone]}</p>`);
+}
+document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-metric]"); if (b) openMetric(b.dataset.metric); });
+
+function batteryV2(h) {
+  if (h.body_battery == null) return "";
+  const now = h.body_battery, hi = Math.max(h.body_battery_high || now, now), used = hi - now;
+  return `<div class="viz-card">
+    <div class="viz-head"><div><div class="k">Body Battery</div><div class="big">${now}<small>/ 100</small></div></div>
+      <div class="viz-side">${used > 0 ? `<div>rano ${hi}</div><div>zużyte ${used}</div>` : ""}</div></div>
+    <div class="bb-bar" role="img" aria-label="Body Battery: zostało ${now}, zużyte od rana ${used}">
+      <span class="bb-left" style="width:${now}%" data-tip="Zostało ${now}"></span>${used > 0 ? `<span class="bb-used" style="width:${used}%" data-tip="Zużyte od rana: ${used}"></span>` : ""}</div>
+    <div class="meter-scale"><span>0</span><span>50</span><span>100</span></div>
+    ${used > 0 ? `<ul class="legend bb-legend"><li><i class="bb-left"></i>zostało</li><li><i class="bb-used"></i>zużyte od rana</li></ul>` : ""}</div>`;
+}
+function recoveryVizV2(h, hist) {
+  const ms = ["hrv", "rhr"].map((k) => metricState(k, h, hist)).filter((m) => m && m.pts.length >= 2);
+  return `${sleepChart(h, hist)}${ms.length ? `<div class="viz-pair">${ms.map(sparkTile).join("")}</div>` : ""}${batteryV2(h)}`;
+}
+
+// --- a finished ride's heart rate, for the Moc / Tętno switch ---
+function hrChartHTML(r) {
+  const raw = r.hr_points || [];
+  if (!raw.some(Boolean)) return `<p class="muted small">Brak danych tętna w tej jeździe.</p>`;
+  // short dropouts of the strap: carry the last reading over, so the line and the area stay one piece
+  let lastV = raw.find(Boolean);
+  const pts = raw.map((v) => (v ? (lastV = v) : lastV));
+  const W = 320, PW = 290, H = 142, top = 12, base = 124, step = r.hr_step_s || 1;
+  const vals = pts.filter(Boolean), lo = Math.floor((Math.min(...vals) - 5) / 10) * 10, hi = Math.ceil((Math.max(...vals) + 5) / 10) * 10;
+  const x = (i) => (i / Math.max(1, pts.length - 1)) * PW, y = (v) => base - (v - lo) / (hi - lo) * (base - top);
+  let line = "", pen = false;
+  pts.forEach((v, i) => { if (v) { line += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)} `; pen = true; } else pen = false; });
+  const first = pts.findIndex(Boolean), lastI = pts.length - 1 - [...pts].reverse().findIndex(Boolean);
+  const area = `${line} L${x(lastI).toFixed(1)},${base} L${x(first).toFixed(1)},${base} Z`;
+  const grid = []; for (let g = Math.ceil(lo / 20) * 20; g <= hi; g += 20) grid.push(g);
+  const iMax = pts.indexOf(Math.max(...vals)), avg = r.hr_avg;
+  const bins = 32, per = Math.ceil(pts.length / bins);
+  const hits = Array.from({ length: Math.ceil(pts.length / per) }, (_, b) => {
+    const chunk = pts.slice(b * per, (b + 1) * per).filter(Boolean);
+    if (!chunk.length) return "";
+    const v = Math.round(chunk.reduce((a, c) => a + c, 0) / chunk.length), t = Math.floor(b * per * step / 60);
+    return `<rect x="${x(b * per).toFixed(1)}" y="0" width="${(PW / bins + 1).toFixed(1)}" height="${base}" fill="transparent" data-tip="${t}′: ${v} bpm"/>`;
+  }).join("");
+  const mins = Math.round(pts.length * step / 60);
+  return `<svg class="chart hr-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tętno w trakcie jazdy: średnio ${avg}, maksymalnie ${r.hr_max} bpm">
+      ${grid.map((g) => `<line x1="0" x2="${PW}" y1="${y(g).toFixed(1)}" y2="${y(g).toFixed(1)}" class="zline"/><text x="${PW + 4}" y="${(y(g) + 3.5).toFixed(1)}" class="zlabel">${g}</text>`).join("")}
+      <path d="${area}" class="hr-area"/><path d="${line}" class="hr-line"/>
+      ${avg ? `<line x1="0" x2="${PW}" y1="${y(avg).toFixed(1)}" y2="${y(avg).toFixed(1)}" class="ref"/><text x="2" y="${(y(avg) - 4).toFixed(1)}" class="ref-label">śr. ${avg}</text>` : ""}
+      <circle cx="${x(iMax).toFixed(1)}" cy="${y(pts[iMax]).toFixed(1)}" r="3.5" class="hr-max"/>
+      <text x="${Math.min(PW - 2, Math.max(30, x(iMax))).toFixed(1)}" y="${(y(pts[iMax]) - 6).toFixed(1)}" text-anchor="middle" class="val">maks. ${r.hr_max}</text>
+      ${hits}
+      <line x1="0" x2="${PW}" y1="${base}" y2="${base}" class="baseline"/>
+      <text x="0" y="${H - 3}" class="axis">0′</text><text x="${PW}" y="${H - 3}" text-anchor="end" class="axis">${mins}′</text></svg>`;
+}
+const rideSwitch = () => `<div class="seg ride-seg" role="group" aria-label="Wykres"><button type="button" class="on" data-ride-mode="power" aria-pressed="true">Moc</button><button type="button" data-ride-mode="hr" aria-pressed="false">Tętno</button></div>`;
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-ride-mode]");
+  if (!b) return;
+  const box = b.closest(".done-card, #history-body, #ride-body"), el = box?.querySelector(".ride-chart");
+  b.parentElement.querySelectorAll("button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
+  if (!el) return;
+  el.dataset.mode = b.dataset.rideMode;
+  const r = rideCache.get(el.dataset.ride);
+  if (r) el.innerHTML = el.dataset.mode === "hr" ? hrChartHTML(r) : rideChartHTML(r);
+});
+// "Zobacz trening": the ride with the coach's summary (from Plan → Historia when that's on).
+async function openDoneRide(a) {
+  const body = $("#history-body");
+  body.innerHTML = `<p class="muted">Wczytuję…</p>`;
+  $("#history-sheet").showModal();
+  let full = a, list = false;
+  try { historyRides = await api("/api/history"); full = historyRides.find((r) => String(r.id) === String(a.id)) || a; list = true; } catch { /* history off: ride only */ }
+  historyRide(full);
+  if (!list) body.querySelector("[data-hist-back]")?.remove();
+}
+
 // --- first launch: a short questionnaire; the coach turns it into a profile, goals and a first week ---
 function welcomeHTML() {
   return `<section class="welcome">
@@ -1050,9 +1257,78 @@ function bindWelcome() {
 }
 
 // --- Plan & profile ---
+// --- plan_v2: this week's score, and zooming the chart to a step of the list ---
+const zoomPlans = {};
+function weekHTML(w) {
+  const pct = w.planned_tss ? Math.round(w.tss / w.planned_tss * 100) : 0;
+  const tone = !w.planned_tss ? "" : pct >= 85 ? "green" : pct >= 50 ? "amber" : "";
+  return `<section class="week-card" aria-label="Ten tydzień">
+    <div class="wk-top"><div><div class="k">Ten tydzień</div>
+      <div class="big">${w.tss}${w.planned_tss ? `<small>/ ${w.planned_tss} TSS</small>` : "<small>TSS</small>"}</div></div>
+      <div class="wk-side"><div><b>${w.rides}</b>${w.planned_rides ? ` z ${w.planned_rides}` : ""} ${w.rides === 1 && !w.planned_rides ? "jazda" : "jazd"}</div>${w.min ? `<div>${hm(w.min * 60)}</div>` : ""}</div></div>
+    ${w.planned_tss ? `<div class="wk-bar" role="img" aria-label="${pct}% planu tygodnia"><span class="${tone ? `tone-${tone}` : ""}" style="width:${Math.min(100, pct)}%"></span></div>
+      <div class="wk-foot"><span>${pct}% planu</span><span>${new Date(w.start + "T12:00:00").toLocaleDateString("pl-PL", { day: "numeric", month: "short" })} – ${new Date(w.end + "T12:00:00").toLocaleDateString("pl-PL", { day: "numeric", month: "short" })}</span></div>` : ""}
+  </section>`;
+}
+const zoomBox = (p) => `<div class="zoom-chart" data-sel="">${workoutViz(p, "chart")}<p class="zoom-hint">Dotknij kroku, żeby go przybliżyć, albo przytrzymaj i przesuwaj po liście.</p></div>`;
+function zoomStep(li, toggle = true) {
+  const host = li.closest("[data-zoom-plan]"), box = host?.querySelector(".zoom-chart");
+  const p = zoomPlans[host?.dataset.zoomPlan];
+  if (!box || !p) return;
+  const key = li.dataset.step, off = toggle && box.dataset.sel === key;
+  const [top, child] = key.split(".").map(Number);
+  box.dataset.sel = off ? "" : key;
+  box.innerHTML = workoutViz(p, "chart", off ? null : { top, child: Number.isNaN(child) || child === undefined ? null : child })
+    + (off ? `<p class="zoom-hint">Dotknij kroku, żeby go przybliżyć, albo przytrzymaj i przesuwaj po liście.</p>`
+      : `<button type="button" class="linkish zoom-reset">Pokaż cały trening</button>`);
+  host.querySelectorAll(".steps-list .on").forEach((x) => x.classList.remove("on"));
+  if (!off) li.classList.add("on");
+}
+let scrubbing = false, scrubEnded = 0;
+document.addEventListener("click", (e) => {
+  if (e.target.closest?.(".zoom-reset")) {
+    const host = e.target.closest("[data-zoom-plan]"), on = host.querySelector(".steps-list .on");
+    if (on) zoomStep(on);
+    return;
+  }
+  const li = e.target.closest?.(".steps-list [data-step]");
+  if (!li || !feature("plan_v2") || Date.now() - scrubEnded < 400) return;
+  zoomStep(li);
+});
+// Press and hold a step, then slide along the list: the zoom follows the finger.
+(() => {
+  let timer = null, sx = 0, sy = 0, lastKey = "";
+  document.addEventListener("touchstart", (e) => {
+    const li = e.target.closest?.(".steps-list [data-step]");
+    if (!li || !feature("plan_v2") || !li.closest("[data-zoom-plan]")?.querySelector(".zoom-chart")) return;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+    timer = setTimeout(() => {
+      timer = null; scrubbing = true; lastKey = li.dataset.step;
+      li.closest(".steps-list").classList.add("scrubbing"); zoomStep(li, false);
+    }, 320);
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    const t = e.touches[0];
+    if (scrubbing) {
+      e.preventDefault();
+      const el = document.elementFromPoint(t.clientX, t.clientY)?.closest?.(".steps-list [data-step]");
+      if (el && el.dataset.step !== lastKey) { lastKey = el.dataset.step; zoomStep(el, false); }
+    } else if (timer && (Math.abs(t.clientY - sy) > 8 || Math.abs(t.clientX - sx) > 8)) { clearTimeout(timer); timer = null; }
+  }, { passive: false });
+  const end = () => {
+    clearTimeout(timer); timer = null;
+    if (!scrubbing) return;
+    scrubbing = false; scrubEnded = Date.now();
+    document.querySelectorAll(".steps-list.scrubbing").forEach((x) => x.classList.remove("scrubbing"));
+  };
+  document.addEventListener("touchend", end); document.addEventListener("touchcancel", end);
+})();
+
 async function loadPlans() {
   const box = $("#plans");
-  const plans = await api("/api/plans");
+  const v2 = feature("plan_v2");
+  const [plans, week] = await Promise.all([api("/api/plans"), v2 ? api("/api/week").catch(() => null) : null]);
+  for (const p of plans) zoomPlans[p.date] = p;
   if (!plans.length) { box.innerHTML = '<p class="muted">Plan jest pusty. Napisz na czacie: „Ułóż plan na ten tydzień”.</p>'; return; }
   const today = localISO(), showDone = feature("plan_done");
   const dayHTML = (p) => {
@@ -1070,20 +1346,20 @@ async function loadPlans() {
     const V = { ok: ["✓", "Zrobione"], part: ["!", "Zrobione częściowo"], bad: ["✕", "Zrobione dużo krócej niż w planie"], missed: ["✕", "Nie zrobione"] };
     const icon = verdict ? `<span class="plan-verdict v-${verdict}" role="img" aria-label="${V[verdict][1]}">${V[verdict][0]}</span>` : "";
     const compact = !!verdict;
-    return `<details class="plan-day ${p.date === today ? "today" : ""} ${compact ? "compact" : ""} ${verdict === "missed" ? "missed" : ""}">
+    return `<details class="plan-day ${p.date === today ? "today" : ""} ${compact ? "compact" : ""} ${verdict === "missed" ? "missed" : ""}" data-zoom-plan="${p.date}">
       <summary>
         <div class="plan-date"><div class="d">${d.getDate()}</div><div class="w">${esc(d.toLocaleDateString("pl-PL", { weekday: "short" }))}</div></div>
-        <div class="plan-body"><div class="title">${esc(p.title)}${icon}</div>
+        <div class="plan-body"><div class="title">${esc(cleanTitle(p.title))}${icon}</div>
           ${compact ? "" : `${total ? `<div class="plan-meta">${dur(total)}</div>` : ""}${planBadges(p)}${chart}`}</div>
         <span class="chev" aria-hidden="true"></span>
       </summary>
-      <div class="plan-detail">${chart ? `<h4>Przebieg treningu</h4>${workoutViz(p, "details")}` : ""}
+      <div class="plan-detail">${chart ? `<h4>Przebieg treningu</h4>${v2 ? `<div class="zoom-wrap">${zoomBox(p)}${workoutViz(p, "details")}</div>` : workoutViz(p, "details")}` : ""}
         <h4>Opis trenera</h4>${planDescHTML(p)}</div>
     </details>`;
   };
   const past = plans.filter((p) => p.date < today), next = plans.filter((p) => p.date >= today);
   const doneN = past.filter((p) => p.done).length;
-  box.innerHTML = (past.length ? `<details class="plan-past"><summary><span>Wcześniej w tym tygodniu</span><em>${doneN ? `✓ ${doneN} ${doneN === 1 ? "jazda" : doneN < 5 ? "jazdy" : "jazd"}` : ""}</em><span class="chev" aria-hidden="true"></span></summary>${past.map(dayHTML).join("")}</details>` : "")
+  box.innerHTML = (v2 && week ? weekHTML(week) : "") + (past.length ? `<details class="plan-past"><summary><span>Wcześniej w tym tygodniu</span><em>${doneN ? `✓ ${doneN} ${doneN === 1 ? "jazda" : doneN < 5 ? "jazdy" : "jazd"}` : ""}</em><span class="chev" aria-hidden="true"></span></summary>${past.map(dayHTML).join("")}</details>` : "")
     + next.map(dayHTML).join("");
 }
 
@@ -1312,7 +1588,7 @@ function historyRide(a) {
   $("#history-body").innerHTML = `<button class="linkish hist-back" data-hist-back><span class="chev-l" aria-hidden="true"></span>Historia</button>
     <p class="muted small">${esc(rideWhen(a, true))}</p><h2 id="history-title" class="sheet-title">${esc(a.name || "Trening")}</h2>
     <div class="act-stats">${stat(a.min, "min", "czas")}${stat(a.km, "km", "dystans")}${stat(a.np_w || a.avg_w, "W", a.np_w ? "NP" : "średnio")}${stat(a.avg_hr, "bpm", "tętno")}${stat(a.tss, "", "TSS")}</div>
-    ${a.source === "wahoo" ? "" : `<h3>Moc i strefy</h3><div class="ride-chart" data-ride="${esc(a.source)}:${esc(a.id)}"><p class="muted small">Wczytuję wykres…</p></div>`}
+    ${a.source === "wahoo" ? "" : `<h3>${feature("today_layout") ? "Wykres" : "Moc i strefy"}</h3>${feature("today_layout") ? rideSwitch() : ""}<div class="ride-chart" data-ride="${esc(a.source)}:${esc(a.id)}"><p class="muted small">Wczytuję wykres…</p></div>`}
     <h3>Podsumowanie trenera</h3>${a.summary
       ? `<div class="prose hist-summary">${md(short)}</div>${short.length < a.summary.length ? `<details class="more"><summary>Całe podsumowanie</summary><div class="prose">${md(a.summary.slice(short.length))}</div></details>` : ""}`
       : '<p class="muted">Trener nie opisał tej jazdy na czacie.</p>'}`;
@@ -1942,8 +2218,10 @@ async function startRec() {
   mr.onstop = async () => {
     clearInterval(tick);
     stream.getTracks().forEach((t) => t.stop());
-    btn.classList.remove("recording"); btn.classList.add("busy"); btn.disabled = true;
+    btn.classList.remove("recording"); $("#send-form").classList.remove("recording"); $("#mic-cancel").hidden = true;
     btn.querySelector(".mic-time").textContent = "";
+    if (recCancelled) { recCancelled = false; rec = null; btn.setAttribute("aria-label", "Nagraj wiadomość głosową"); btn.focus(); return; }
+    btn.classList.add("busy"); btn.disabled = true;
     btn.setAttribute("aria-label", "Rozpoznaję mowę…");
     try {
       const blob = new Blob(chunks, { type: mr.mimeType || type });
@@ -1959,10 +2237,13 @@ async function startRec() {
   };
   mr.start();
   rec = mr;
-  btn.classList.add("recording");
-  btn.setAttribute("aria-label", "Zatrzymaj nagrywanie");
+  btn.classList.add("recording"); $("#send-form").classList.add("recording"); $("#mic-cancel").hidden = false;
+  btn.querySelector(".mic-time").textContent = "0:00";
+  btn.setAttribute("aria-label", "Zakończ nagrywanie i wpisz tekst");
 }
+let recCancelled = false;
 function stopRec() { if (rec?.state === "recording") rec.stop(); }
+function cancelRec() { if (rec?.state === "recording") { recCancelled = true; rec.stop(); } }
 function showToastOrAlert(msg) {
   const el = $("#mic-msg");
   if (!el) return alert(msg);
@@ -1970,6 +2251,7 @@ function showToastOrAlert(msg) {
   clearTimeout(showToastOrAlert.t); showToastOrAlert.t = setTimeout(() => (el.hidden = true), 5000);
 }
 $("#mic-btn").addEventListener("click", () => (rec ? stopRec() : startRec()));
+$("#mic-cancel").addEventListener("click", cancelRec);
 
 $("#input").addEventListener("input", (e) => { e.target.style.height = ""; e.target.style.height = Math.min(e.target.scrollHeight, 200) + "px"; });
 $("#input").addEventListener("keydown", (e) => {

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import logging
 import re
 import secrets
@@ -242,6 +243,8 @@ def post_message(body: ChatIn) -> dict[str, Any]:
     images = [_save_image(d) for d in body.images]
     kind = body.kind if body.kind in ("chat", "note") else "chat"
     msg_id = db.add_message("user", text[:6000], kind, images)
+    if devmode.flags().get("chat_interrupt"):
+        coach.interrupt_chat()  # the reply in progress stops; the run started below answers all new messages at once
     _background("Trener odpowiedział na notatkę" if kind == "note" else "Trener odpowiedział", coach.run, kind,
                 tab="notes" if kind == "note" else "chat")
     return {"id": msg_id}
@@ -306,6 +309,28 @@ def plans() -> list[dict[str, Any]]:
     start = today - timedelta(days=today.weekday())  # this week's Monday, so finished days show with a ✓
     return [{**p, "ftp": float(ftp) if ftp else None, "done": _ride_on(p["date"]) if p["date"] <= today.isoformat() else None}
             for p in db.get_plans(start.isoformat(), (today + timedelta(days=13)).isoformat())]
+
+
+@app.get("/api/week", dependencies=[Depends(require_token)])
+def week_score() -> dict[str, Any]:
+    """Plan → this week at a glance (plan_v2 feature): TSS ridden vs planned, rides, hours. Monday to Sunday."""
+    if not devmode.flags().get("plan_v2"):
+        raise HTTPException(404, "not found")
+    today = date.today()
+    start, end = today - timedelta(days=today.weekday()), today + timedelta(days=6 - today.weekday())
+    snap = sync.latest() or {}
+    acts = snap.get("garmin_activities") or snap.get("strava_activities") or snap.get("wahoo_activities") or []
+    rides = [a for a in acts if start.isoformat() <= str(a.get("start") or "")[:10] <= end.isoformat()
+             and any(k in str(a.get("type") or "").lower() for k in ("cycl", "ride", "bik"))]
+    planned_tss, planned_days = 0, 0
+    for p in db.get_plans(start.isoformat(), end.isoformat()):
+        tss = int((json.loads(p["details"]) if p.get("details") else {}).get("planned_tss") or 0)
+        planned_tss += tss
+        planned_days += tss > 0
+    return {"start": start.isoformat(), "end": end.isoformat(),
+            "tss": round(sum(a.get("tss") or 0 for a in rides)), "rides": len(rides),
+            "min": round(sum(a.get("min") or 0 for a in rides)),
+            "planned_tss": planned_tss, "planned_rides": planned_days}
 
 
 @app.get("/api/today", dependencies=[Depends(require_token)])

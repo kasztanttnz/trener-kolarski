@@ -56,6 +56,8 @@ def run_and_notify(title: str, fn, *args, tab: str = "chat", category: str = "ch
 def _run_and_notify(title: str, fn, *args, tab: str = "chat", category: str = "chat") -> str:
     before = _plan_snapshot()
     reply = fn(*args)
+    if not reply:  # nothing new, or a newer message took over: that run will notify
+        return reply
     deliver(title, reply, tab, category)
     after = _plan_snapshot()
     changed = sorted(d for d in after if before.get(d) != after[d])

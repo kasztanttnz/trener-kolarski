@@ -488,6 +488,22 @@ def _feature_notes() -> str:
                      "outdoors by the numbers (power/HR on the Edge). For ranges like 75-90 min use the upper end and "
                      "mention the range in the step note. Only rest days have no steps. Planned rides without steps: "
                      "add them (save_plan again with the same text) when you touch the plan.")
+    if flags.get("today_layout"):
+        notes.append("save_today_summary `tips`: only things to do TODAY (fueling for today's ride, tonight's sleep). "
+                     "No tips for tomorrow's ride (e.g. carbs per hour for tomorrow's Z2): give those in tomorrow's "
+                     "summary, on the day itself. The app no longer shows the verdict once today's ride is done, and "
+                     "drops the 'Trening' and 'Tydzień' metrics (the plan screen shows the week), so don't rely on them.")
+    if flags.get("chat_interrupt"):
+        notes.append("Several athlete messages in a row after your last reply: the athlete added more while you were "
+                     "thinking. Read them all and answer them together in one reply, the newest taking precedence.")
+    if flags.get("plan_v2"):
+        notes.append("save_plan: `title` is the workout's name only, no comments in brackets (not \"30/30 2x6 "
+                     "(repeatability)\", just \"30/30 2x6\"); step `note`s likewise short, no bracketed asides. "
+                     "`description` is read on a phone: at most ~80 words, structured as short markdown sections "
+                     "with '### ' headings: ### Cel (one sentence), ### Przebieg (3-5 bullet lines with watts), "
+                     "### Jedzenie (one line, only if the ride needs it), then the 'Jeśli…' conditions as bullet "
+                     "lines under ### Warunki. Leave out what the chart already shows and technical notes nobody acts on: ERG "
+                     "corrections, which device measures power, trainer calibration.")
     return ("\n\n## Extra rules\n" + "\n".join(f"- {n}" for n in notes)) if notes else ""
 
 
@@ -614,54 +630,115 @@ def _transcript(limit: int = 30) -> str:
     )
 
 
+class Interrupted(Exception):
+    """A newer message from the athlete arrived; this run stops and the next one answers everything together."""
+
+
+_cancel = threading.Event()
+_running_kind: str | None = None
+
+
+def interrupt_chat() -> bool:
+    """Stop the chat reply being written now (chat_interrupt feature). True when there was one to stop."""
+    if _running_kind in ("chat", "note"):
+        _cancel.set()
+        return True
+    return False
+
+
+def _unanswered(rows: list[dict[str, Any]]) -> bool:
+    """Is there a message from the athlete (or a system task) the coach hasn't handled yet?
+
+    Uses the id of the newest message the last finished run saw, so a message sent while the coach was busy is
+    still answered even though its reply is stored after it."""
+    if not rows:
+        return False
+    seen = db.get_kv("coach_seen_id")
+    if seen is None:
+        return rows[-1]["role"] != "coach"
+    return any(m["role"] in ("user", "trigger") and m["id"] > int(seen) for m in rows)
+
+
 def _run_claude_code(kind: str) -> str:
     from . import claude_code
-    rows = db.recent_history(1)
-    if not rows or rows[-1]["role"] == "coach":
-        return ""
     system = "\n\n".join(b["text"] for b in _system()) + CLAUDE_CODE_NOTE
-    reply = claude_code.ask(system, _transcript()) or "(Trener nie zwrócił odpowiedzi - spróbuj ponownie.)"
-    db.add_message("coach", reply, kind)
-    return reply
+    try:
+        return claude_code.ask(system, _transcript(), cancel=_cancel) or "(Trener nie zwrócił odpowiedzi - spróbuj ponownie.)"
+    except claude_code.Cancelled:
+        raise Interrupted
+
+
+def _run_api(kind: str) -> str:
+    messages = _history_messages()
+    if not messages:
+        return ""
+    if messages[-1]["role"] != "user":
+        # a reply to something else was stored after the athlete's newest message
+        messages.append({"role": "user", "content": [{"type": "text", "text":
+            "[System] Odpowiedz na wiadomości zawodnika powyżej, na które jeszcze nie odpowiedziałeś."}]})
+    base = dict(model=api_model(), max_tokens=16000, system=_system(), tools=TOOLS, messages=messages,
+                output_config={"effort": "high"}, max_iterations=30)
+    extras = dict(
+        # Automatic prompt caching: every step of the tool loop re-reads the conversation so far at the cache price
+        # (about 1/20 of normal input) instead of paying for it again in full. The fixed instructions have their own 1 h cache.
+        cache_control={"type": "ephemeral"},
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",
+    )
+
+    def until_done(runner):
+        for _ in runner:  # one item per step of the tool loop: a good place to stop when a newer message came in
+            if _cancel.is_set():
+                runner.close()
+                raise Interrupted
+        return runner.until_done()
+
+    try:
+        try:
+            final = until_done(_api().beta.messages.tool_runner(**base, **extras))
+        except anthropic.BadRequestError as exc:
+            # An option this account or model doesn't accept is rejected on the first request, before any tool ran:
+            # try once more with only the basics, so the coach still answers.
+            if not any(k in str(exc).lower() for k in ("cache_control", "fallback", "beta", "extra inputs", "not permitted", "unexpected")):
+                raise
+            log.warning("API rejected optional settings, retrying without them: %s", str(exc)[:300])
+            final = until_done(_api().beta.messages.tool_runner(**base))
+    except anthropic.APIStatusError as exc:
+        raise RuntimeError(_explain_api_error(exc)) from exc
+    if final.stop_reason == "refusal":
+        reply = "Nie mogę odpowiedzieć na tę wiadomość. Spróbuj ująć to inaczej."
+    else:
+        reply = "\n\n".join(b.text for b in final.content if b.type == "text").strip()
+    log.info("coach run %s: stop=%s usage=%s", kind, final.stop_reason, final.usage)
+    return reply or "(Trener nie zwrócił odpowiedzi - spróbuj ponownie.)"
 
 
 def run(kind: str = "chat") -> str:
-    """Run the coach over the stored conversation (the newest message must already be in the DB). Stores and returns the reply."""
-    if engine() != "api":
-        with _run_lock:
-            return _run_claude_code(kind)
+    """Run the coach over the stored conversation (the newest message must already be in the DB). Stores and returns the reply.
+
+    Returns "" when there was nothing new to answer, or when a newer chat message interrupted this run (the run
+    started for that message answers all of them)."""
+    global _running_kind
     with _run_lock:
-        messages = _history_messages()
-        if not messages or messages[-1]["role"] != "user":
+        rows = db.recent_history(30)
+        if not _unanswered(rows):
             return ""
-        base = dict(model=api_model(), max_tokens=16000, system=_system(), tools=TOOLS, messages=messages,
-                    output_config={"effort": "high"}, max_iterations=30)
-        extras = dict(
-            # Automatic prompt caching: every step of the tool loop re-reads the conversation so far at the cache price
-            # (about 1/20 of normal input) instead of paying for it again in full. The fixed instructions have their own 1 h cache.
-            cache_control={"type": "ephemeral"},
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-        )
+        start_id = max(m["id"] for m in rows)
+        _cancel.clear()
+        _running_kind = kind
         try:
-            try:
-                final = _api().beta.messages.tool_runner(**base, **extras).until_done()
-            except anthropic.BadRequestError as exc:
-                # An option this account or model doesn't accept is rejected on the first request, before any tool ran:
-                # try once more with only the basics, so the coach still answers.
-                if not any(k in str(exc).lower() for k in ("cache_control", "fallback", "beta", "extra inputs", "not permitted", "unexpected")):
-                    raise
-                log.warning("API rejected optional settings, retrying without them: %s", str(exc)[:300])
-                final = _api().beta.messages.tool_runner(**base).until_done()
-        except anthropic.APIStatusError as exc:
-            raise RuntimeError(_explain_api_error(exc)) from exc
-        if final.stop_reason == "refusal":
-            reply = "Nie mogę odpowiedzieć na tę wiadomość. Spróbuj ująć to inaczej."
-        else:
-            reply = "\n\n".join(b.text for b in final.content if b.type == "text").strip()
+            reply = _run_api(kind) if engine() == "api" else _run_claude_code(kind)
+        except Interrupted:
+            log.info("coach run %s interrupted by a newer message", kind)
+            return ""
+        finally:
+            _running_kind = None
+        if _cancel.is_set():  # finished just as a newer message came in: answer them together in the next run
+            log.info("coach run %s superseded by a newer message", kind)
+            return ""
         if not reply:
-            reply = "(Trener nie zwrócił odpowiedzi - spróbuj ponownie.)"
-        log.info("coach run %s: stop=%s usage=%s", kind, final.stop_reason, final.usage)
+            return ""
+        db.set_kv("coach_seen_id", str(start_id))
         db.add_message("coach", reply, kind)
         return reply
 

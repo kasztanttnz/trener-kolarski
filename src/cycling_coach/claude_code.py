@@ -12,6 +12,8 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 from .config import settings
@@ -52,7 +54,11 @@ def _mcp_config() -> str:
     }}})
 
 
-def ask(system: str, prompt: str) -> str:
+class Cancelled(Exception):
+    pass
+
+
+def ask(system: str, prompt: str, cancel: "threading.Event | None" = None) -> str:
     workdir = settings.data_dir / "uploads"  # photos live here; Read can only see this folder
     workdir.mkdir(parents=True, exist_ok=True)
     cmd = [
@@ -69,10 +75,23 @@ def ask(system: str, prompt: str) -> str:
         "--disable-slash-commands",
         "--no-session-persistence",
     ]
-    try:
-        proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=workdir, env=_env(), timeout=TIMEOUT_S)
-    except subprocess.TimeoutExpired:
-        raise RuntimeError("Claude Code nie odpowiedział w ciągu 15 minut - spróbuj ponownie.")
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                            cwd=workdir, env=_env())
+    started, stdout, stderr, sent = time.monotonic(), "", "", False
+    while True:
+        try:
+            # communicate() keeps what it has read between timeouts, so polling it once a second loses nothing
+            stdout, stderr = proc.communicate(None if sent else prompt, timeout=1)
+            break
+        except subprocess.TimeoutExpired:
+            sent = True
+            if cancel is not None and cancel.is_set():
+                proc.kill(); proc.communicate()
+                raise Cancelled
+            if time.monotonic() - started > TIMEOUT_S:
+                proc.kill(); proc.communicate()
+                raise RuntimeError("Claude Code nie odpowiedział w ciągu 15 minut - spróbuj ponownie.")
+    proc = subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
     out = proc.stdout.strip()
     try:
         data = json.loads(out.splitlines()[-1]) if out else {}
