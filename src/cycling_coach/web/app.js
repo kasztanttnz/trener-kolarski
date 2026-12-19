@@ -761,7 +761,8 @@ function dayTag(key, sel) {
 
 const GLOW_STAGE = { deep_s: "#2C40B8", light_s: "#86A6FF", rem_s: "#5274F2", awake_s: "#CCD8FF" };
 const LIME_STAGE = { deep_s: "#1D5566", light_s: "#66E3FF", rem_s: "#2F8FAB", awake_s: "#D4F7FF" };
-const stageC = (k, c) => (uiLime() ? LIME_STAGE[k] : uiGlow() ? GLOW_STAGE[k] : c);
+const SQ_STAGE = { deep_s: "#2F8F3B", light_s: "#8BE07D", rem_s: "#55B756", awake_s: "#E6EAE5" };
+const stageC = (k, c) => (uiSq() ? SQ_STAGE[k] : uiLime() ? LIME_STAGE[k] : uiGlow() ? GLOW_STAGE[k] : c);
 function sleepChart(h, hist) {
   const sel = trendSel.sleep, past = sel && !isToday(sel);
   const d = past ? dayRow(hist, sel) : h;
@@ -1086,7 +1087,8 @@ const TSTATUS = {
 const GLOW_ST = { "#8A4FD8": "#B4A2FF", "#1F9D6B": "#7EE2B8", "#C9A400": "#F5C07A", "#2E8FD8": "#7FB2FF", "#E8772E": "#F4A988", "#D6453D": "#F38BA8", "#8A97A5": "#9AA3C7" };
 const tstatusRaw = (phrase) => TSTATUS[Object.keys(TSTATUS).find((k) => String(phrase || "").toUpperCase().startsWith(k))] || [String(phrase || "").replace(/_\d+$/, "").replace(/_/g, " ").toLowerCase(), "#8A97A5", ""];
 const LIME_ST = { "#8A4FD8": "#D4F7FF", "#1F9D6B": "#66E3FF", "#C9A400": "#F2D16B", "#2E8FD8": "#66E3FF", "#E8772E": "#F2D16B", "#D6453D": "#FF7A66", "#8A97A5": "#868A90" };
-const tstatus = (phrase) => { const r = tstatusRaw(phrase); return uiLime() ? [r[0], LIME_ST[r[1]] || r[1], r[2]] : uiGlow() ? [r[0], GLOW_ST[r[1]] || r[1], r[2]] : r; };
+const SQ_ST = { "#8A4FD8": "#E6EAE5", "#1F9D6B": "#6FD36A", "#C9A400": "#E9CF7A", "#2E8FD8": "#6FD36A", "#E8772E": "#E9CF7A", "#D6453D": "#FF5A4E", "#8A97A5": "#7E837F" };
+const tstatus = (phrase) => { const r = tstatusRaw(phrase); return uiSq() ? [r[0], SQ_ST[r[1]] || r[1], r[2]] : uiLime() ? [r[0], LIME_ST[r[1]] || r[1], r[2]] : uiGlow() ? [r[0], GLOW_ST[r[1]] || r[1], r[2]] : r; };
 
 const FOCUS = [["load_low", "Niski aerobowy", "baza, strefa 1–2", "#33B5E5"], ["load_high", "Wysoki aerobowy", "tempo i próg, strefa 3–4", "#F08C2A"],
   ["load_anaer", "Beztlenowy", "VO2max i sprinty, strefa 5+", "#8A4FD8"]];
@@ -1493,6 +1495,13 @@ function bindWelcome() {
 // --- plan_v2: this week's score, and zooming the chart to a step of the list ---
 const zoomPlans = {};
 function weekHTML(w) {
+  if (uiSq()) {
+    const pct = w.planned_tss ? Math.round(w.tss / w.planned_tss * 100) : 0, d = (x) => new Date(x + "T12:00:00").toLocaleDateString("pl-PL", { day: "numeric", month: "short" });
+    return `<section class="sq-card sq-week sq-static" aria-label="Ten tydzień">
+      <div class="sq-head"><div><h2>Ten tydzień</h2><p>${d(w.start)} – ${d(w.end)}</p></div><span class="sq-pct">${pct}<small>%</small></span></div>
+      <div class="sq-big"><p><b data-count="${w.tss}">${w.tss}</b><small>${w.planned_tss ? `/${w.planned_tss}` : ""} TSS</small></p><em>${w.rides} ${w.planned_rides ? `z ${w.planned_rides} ` : ""}jazd · ${hm(w.min * 60)}</em></div>
+      ${w.planned_tss ? `<div class="sq-segs" aria-hidden="true">${Array.from({ length: 20 }, (_, i) => `<i class="${(i + 1) * 5 <= pct ? "on" : ""}" style="--d:${i * 30}ms"></i>`).join("")}</div>` : ""}</section>`;
+  }
   const pct = w.planned_tss ? Math.round(w.tss / w.planned_tss * 100) : 0;
   const tone = !w.planned_tss ? "" : pct >= 85 ? "green" : pct >= 50 ? "amber" : "";
   return `<section class="week-card" aria-label="Ten tydzień">
@@ -1592,6 +1601,7 @@ async function loadPlans() {
   };
   const past = plans.filter((p) => p.date < today), next = plans.filter((p) => p.date >= today);
   const doneN = past.filter((p) => p.done).length;
+  setTimeout(() => uiSq() && animateIn(box), 0);
   box.innerHTML = (v2 && week ? weekHTML(week) : "") + (past.length ? `<details class="plan-past"><summary><span>Wcześniej w tym tygodniu</span><em>${doneN ? `✓ ${doneN} ${doneN === 1 ? "jazda" : doneN < 5 ? "jazdy" : "jazd"}` : ""}</em><span class="chev" aria-hidden="true"></span></summary>${past.map(dayHTML).join("")}</details>` : "")
     + next.map(dayHTML).join("");
 }

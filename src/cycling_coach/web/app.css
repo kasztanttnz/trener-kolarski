@@ -1384,3 +1384,111 @@ details.plan-day[open]:has(.zoom-chart) > summary .wviz { display: none; }
 .sq-week .sq-big b { font-size: 52px; }
 .sq-week .sq-big em { text-align: left; max-width: none; }
 .sq :is(button, .prio.A, .vo2-ranges button.on, .done-actions button.on, .plan-day.today .plan-date) { --accent-fill: linear-gradient(135deg, #7CDB72, #2F8F3B); }
+
+/* ===== sq everywhere: the reference's thin type, stat columns, capsules, green / white / red only ===== */
+.sq body, .sq button, .sq input, .sq textarea, .sq select { font-family: var(--display); }
+.sq body { font-weight: 300; }
+.sq b, .sq strong, .sq .prose strong { font-weight: 500; }
+.sq :is(h1, h2, h3, h4, .title, .sheet-title, .status-big, .done-head h2, .psec summary span, .menu b, .plan-date .d, .rep-head, .info-head b, .a-t) { font-weight: 300; letter-spacing: -.01em; }
+.sq button { font-weight: 400; }
+.sq .muted, .sq .hint, .sq .s, .sq .k { font-weight: 300; }
+.sq .group > h2 { color: var(--muted); font-size: 15px; margin-bottom: 12px; }
+
+/* stat rows become columns with hairline dividers, like the reference */
+.sq .act-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin-top: 18px; }
+.sq .act-stats > div { padding: 2px 8px; border-left: 1px solid rgba(255, 255, 255, .08); }
+.sq .act-stats > div:first-child { border-left: 0; padding-left: 0; }
+.sq .act-stats b { font-size: 21px; font-weight: 200; }
+.sq .act-stats small { font-size: 10px; }
+.sq .act-stats span { font-size: 12px; color: var(--muted); }
+.sq .done-head h2 { font-size: 20px; }
+.sq .done-card, .sq .viz-card, .sq .week-card { padding: 22px 20px 18px; }
+.sq .legend { font-size: 13px; gap: 4px 14px; }
+.sq .legend b { font-weight: 400; }
+.sq .legend i { border-radius: 50%; width: 8px; height: 8px; }
+.sq .viz-card .big, .sq .htile .big { font-size: 34px; font-weight: 200; }
+.sq .viz-side b { font-weight: 400; }
+.sq .stack-bar { height: 10px; gap: 3px; }
+.sq .stack-bar span { border-radius: 5px; }
+.sq .tips li { font-size: 16px; padding: 18px 20px; }
+.sq .tips li::before { content: ""; display: block; width: 6px; height: 6px; border-radius: 50%; background: var(--g); box-shadow: 0 0 8px var(--g); margin-bottom: 10px; }
+.sq .status-tile .v.word { font-weight: 300; }
+.sq :is(.rec-card, .vo2-tile, .facts-list .fact-btn, .hist-list button) .chev-r { transform: none; border: 0; }
+.sq button.vo2-tile .chev-r { top: 14px; right: 14px; margin-top: 0; }
+
+/* chips, badges, pills: dark capsules */
+.sq .badge { padding: 5px 12px; font-size: 13px; font-weight: 400; border-radius: 999px; }
+.sq .badge.ok { color: var(--g); }
+.sq .pill { font-weight: 400; }
+
+/* Plan */
+.sq .sq-static { cursor: default; }
+.sq .sq-static:active { transform: none; }
+.sq-pct { font-family: var(--display); font-size: 26px; font-weight: 200; color: var(--g); }
+.sq-pct small { font-size: 13px; margin-left: 1px; }
+.sq details.plan-day { padding: 2px 16px; margin-bottom: 12px; }
+.sq details.plan-day > summary { gap: 14px; padding: 18px 0; }
+.sq .plan-date .d { font-size: 34px; font-weight: 200; line-height: 1; }
+.sq .plan-date .w { font-size: 13px; color: var(--muted); }
+.sq details.plan-day .title { font-size: 19px; font-weight: 300; line-height: 1.25; }
+.sq details.plan-day.compact .title { font-size: 16px; color: var(--muted); }
+.sq details.plan-day.today .plan-date { border-radius: 20px; padding: 10px 0; box-shadow: 0 8px 22px rgba(111, 211, 106, .3); }
+.sq .plan-meta { color: var(--muted); font-size: 14px; }
+.sq .plan-detail h4 { font-weight: 300; font-size: 15px; color: var(--muted); }
+.sq details.plan-past > summary { font-weight: 300; }
+.sq .plan-verdict { font-weight: 500; }
+.sq .steps-list { gap: 0; font-size: 15px; }
+.sq .steps-list > li[data-step], .sq .steps-list .rep li[data-step] { padding: 10px 6px; border-top: 1px solid rgba(255, 255, 255, .06); }
+.sq .steps-list > li:first-child { border-top: 0; }
+.sq .steps-list .sd, .sq .steps-list .st { font-weight: 400; }
+.sq .steps-list .sw { border-radius: 50%; }
+.sq .steps-list li.rep, .sq .plan-detail .steps-list li.rep { background: #0C0D0C; border-radius: 24px; padding: 12px 14px 6px; margin: 8px 0; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .7), inset 0 0 0 1px rgba(255, 255, 255, .04); }
+.sq .steps-list .rep-head { font-size: 22px; font-weight: 200; color: var(--g); }
+.sq .steps-list li.on, .sq .steps-list .rep-head.on { background: rgba(111, 211, 106, .1); }
+.sq .zoom-chart { background: rgba(14, 16, 15, .92); border-radius: 24px; padding: 10px 8px 6px; }
+.sq .zoom-hint, .sq .zoom-reset { font-size: 13px; }
+.sq .cond { background: rgba(255, 255, 255, .04); border-left-color: var(--g); border-radius: 18px; }
+.sq .cond-mark { background: var(--g); color: #0B0C0B; }
+.sq .plan-detail .prose h3, .sq #workout-body .prose h3 { font-weight: 400; color: var(--g); font-size: 14px; }
+
+/* Chat and notes */
+.sq .msg .bubble { border-radius: 28px 28px 28px 10px; padding: 14px 18px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05); }
+.sq .msg.user .bubble { border-radius: 28px 28px 10px 28px; }
+.sq .msg .who { font-weight: 300; }
+.sq .msg .who .tag { background: rgba(111, 211, 106, .12); color: var(--g); font-weight: 400; }
+.sq .chip { border-radius: 20px; font-weight: 300; }
+.sq #send-form { border-radius: 30px; }
+.sq .note-thread { border-radius: 30px; }
+
+/* Profile and settings */
+.sq .facts { gap: 10px; }
+.sq .facts > div { border-radius: 26px !important; padding: 14px 14px 12px; }
+.sq .facts b { font-size: 28px; font-weight: 200; }
+.sq .facts span { font-size: 13px; color: var(--muted); }
+.sq .psec { border-radius: 30px !important; }
+.sq .psec summary em { background: rgba(255, 255, 255, .06); font-style: normal; font-weight: 400; }
+.sq .psec .prose h4, .sq .psec .prose strong { font-weight: 500; }
+.sq .psec .prose li { color: rgba(242, 244, 241, .85); }
+.sq .menu, .sq .list, .sq .act-list { border-radius: 30px; }
+.sq .menu li + li, .sq .list li + li { border-top-color: rgba(255, 255, 255, .06); }
+.sq .menu .chev-r, .sq .list .chev-r { border-color: var(--muted); }
+.sq .topbar .back, .sq .sub-back { color: var(--g); font-weight: 300; }
+.sq .toggle input:checked + i { background: var(--g); }
+
+/* Sheets: thin titles, numbers, hairline rows; training-status colours in the palette */
+.sq .sheet h3 { font-weight: 400; color: var(--muted); font-size: 14px; }
+.sq .status-big { font-size: 40px; font-weight: 200; }
+.sq .kv-list li { border-top-color: rgba(255, 255, 255, .06); }
+.sq .kv-list b, .sq .focus-head b { font-weight: 300; font-size: 18px; }
+.sq .focus-head b:first-child, .sq .focus-head span:first-child b { font-weight: 400; font-size: 16px; }
+.sq .focus-bar { height: 6px; border-radius: 6px; background: rgba(255, 255, 255, .06); }
+.sq .focus-bar .target { background: rgba(255, 255, 255, .12); }
+.sq .focus-bar .fill { border-radius: 6px; top: 0; bottom: 0; }
+.sq .focus-bar .fill[style*="#33B5E5"] { background: #6FD36A !important; }
+.sq .focus-bar .fill[style*="#F08C2A"] { background: #E6EAE5 !important; }
+.sq .focus-bar .fill[style*="#8A4FD8"] { background: #FF5A4E !important; }
+.sq .info-scale li.now { background: rgba(111, 211, 106, .08); }
+.sq .info-scale em { color: var(--g); }
+.sq .balance { color: var(--ink); }
+.sq .vo2-line { stroke: var(--g); } .sq .vo2-dot { fill: var(--g); }
+.sq .hist-list .a-t { font-size: 17px; }
