@@ -15,8 +15,9 @@ let FEATURES = {};
 try { FEATURES = JSON.parse(storageGet("features") || "{}"); } catch { FEATURES = {}; }
 const feature = (k) => !!FEATURES[k];
 // The dark looks share one structure: "glow" (glass, colour) and "lime" (black, one lime accent) on top of it.
-const uiLime = () => feature("lime_ui");
-const uiGlow = () => feature("glow_ui") || uiLime();
+const uiSq = () => feature("sq_ui");
+const uiLime = () => feature("lime_ui") && !uiSq();
+const uiGlow = () => feature("glow_ui") || feature("lime_ui") || uiSq();
 async function loadFeatures() {
   try { FEATURES = await api("/api/features"); storageSet("features", JSON.stringify(FEATURES)); } catch { return; }
   applyTheme();
@@ -35,8 +36,9 @@ function applyTheme() {
   root.classList.toggle("center-popups", feature("center_popups"));
   root.classList.toggle("glow", uiGlow());
   root.classList.toggle("lime", uiLime());
+  root.classList.toggle("sq", uiSq());
   const dark = uiGlow() || root.dataset.theme === "dark" || (root.dataset.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", uiLime() ? "#0D0E10" : uiGlow() ? "#0A0C1B" : dark ? "#0E151C" : "#F5F7F9");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", uiSq() ? "#060706" : uiLime() ? "#0D0E10" : uiGlow() ? "#0A0C1B" : dark ? "#0E151C" : "#F5F7F9");
   document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", dark ? "dark" : "light");
   document.querySelectorAll("[data-theme-pick]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.themePick === themePref())));
   const st = document.getElementById("st-theme");
@@ -493,6 +495,91 @@ function ringHTML(score, tone) {
 
 let todayData = null;
 
+// --- Green-cards look (sq_ui): Today's top as large rounded cards, one of them green ---
+const SQ_TONE = { green: "good", amber: "mid", red: "bad" };
+function sqStat(v, unit, label, pct, tone) {
+  return `<div class="sq-stat"><p><b class="t-${tone}" data-count="${v}">${v}</b><small>${unit}</small></p><span>${label}</span>
+    <div class="mbar" aria-hidden="true"><i class="t-${tone}" style="--x:0%" data-x="${Math.max(4, Math.min(96, pct)).toFixed(0)}%"></i></div></div>`;
+}
+// A dotted round "plate" with a dashed ring and markers: the value is the coloured marker's place on the ring.
+function sqPlate(pct, tone) {
+  const C = 60, dots = [];
+  for (let y = -54; y <= 54; y += 9) for (let x = -54; x <= 54; x += 9) {
+    const d = Math.hypot(x, y * 1.1);
+    if (d < 52 && d > 34) dots.push(`<circle cx="${C + x}" cy="${C + y}" r="1.9"/>`);
+  }
+  const a = (-90 + 360 * Math.max(0, Math.min(1, pct))) * Math.PI / 180, mx = C + 24 * Math.cos(a), my = C + 24 * Math.sin(a);
+  return `<svg class="sq-plate" viewBox="0 0 120 120" aria-hidden="true"><path d="M60 4 C96 2 118 30 114 64 C110 100 82 118 56 116 C24 114 4 92 6 60 C8 26 28 6 60 4Z" class="pl-edge"/>
+    <g class="pl-dots">${dots.join("")}</g><circle cx="60" cy="60" r="24" class="pl-ring"/>
+    <circle cx="${(C + 24 * Math.cos(a + 2.2)).toFixed(1)}" cy="${(C + 24 * Math.sin(a + 2.2)).toFixed(1)}" r="4" class="pl-w"/>
+    <circle cx="${(C + 24 * Math.cos(a + 4.1)).toFixed(1)}" cy="${(C + 24 * Math.sin(a + 4.1)).toFixed(1)}" r="4" class="pl-w"/>
+    <circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="5" class="pl-m t-${tone}"/></svg>`;
+}
+const CAP = `<span class="cap" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M4 10h11M11 5.5L15.5 10 11 14.5"/></svg></span>`;
+function sqTop(t) {
+  const s = t.summary || {}, h = t.sync?.health || {}, hist = t.history || [];
+  const [tone, , advice] = STATUS[s.status] || ["green", "", ""];
+  const score = s.readiness_score || 0, stats = [];
+  if (h.sleep_score != null) stats.push(sqStat(h.sleep_score, "%", "Sen", h.sleep_score, h.sleep_score >= 80 ? "good" : h.sleep_score >= 60 ? "mid" : "bad"));
+  const hv = metricState("hrv", h, hist);
+  if (hv) stats.push(sqStat(hv.v, "ms", "HRV", hv.lo ? (hv.v - (hv.lo - 10)) / ((hv.hi + 10) - (hv.lo - 10)) * 100 : 50, SQ_TONE[hv.tone]));
+  if (h.stress_avg != null) stats.push(sqStat(h.stress_avg, "", "Stres", h.stress_avg, h.stress_avg <= 25 ? "good" : h.stress_avg <= 50 ? "mid" : "bad"));
+  let html = `<button class="sq-card sq-hero" data-hero-info aria-label="Gotowość ${score} na 10. ${esc(advice)}. Szczegóły">
+    <div class="sq-head"><div><h2>Gotowość</h2><p>${h.readiness_score != null ? `Garmin ${h.readiness_score}/100` : "ocena trenera na dziś"}</p></div>${CAP}</div>
+    <div class="sq-big"><p><b data-count="${score}">${score}</b><small>/10</small></p><em class="t-${SQ_TONE[tone]}">${esc(advice)}</em></div>
+    <div class="sq-scale" aria-hidden="true"><span class="sq-track"></span><span class="sq-fill" style="--x:0%" data-x="${score * 10}%"></span>
+      ${[30, 60, 85].map((p, i) => `<u style="left:${p}%" class="u${i}"></u>`).join("")}<i class="sq-dot t-${SQ_TONE[tone]}" style="--x:0%" data-x="${score * 10}%"></i></div>
+    ${stats.length ? `<div class="sq-stats">${stats.join("")}</div>` : ""}</button>`;
+  const r = recoveryLeft(h), cards = [];
+  if (h.body_battery != null) {
+    const good = true, used = (h.body_battery_high || h.body_battery) - h.body_battery;  // the one green card, like the reference
+    cards.push(`<button class="sq-card sq-mini sq-green" data-info="battery" aria-label="Body Battery ${h.body_battery}. Szczegóły">
+      <h2>Body Battery</h2><p>zapas energii</p>
+      <div class="sq-num"><b data-count="${h.body_battery}">${h.body_battery}</b><small>%</small>${used > 0 ? `<em class="${good ? "" : "t-bad"}">−${used} <small>od rana</small></em>` : ""}</div>
+      ${sqPlate(h.body_battery / 100, good ? "good" : "bad")}</button>`);
+  }
+  if (r) {
+    const hrs = Math.ceil(r.left / 60), rt = r.left === 0 ? "good" : hrs > 48 ? "bad" : hrs > 24 ? "mid" : "good";
+    cards.push(`<button class="sq-card sq-mini" data-recovery-info aria-label="Czas regeneracji ${hrs} godzin. Szczegóły">
+      <h2>Regeneracja</h2><p>do pełnej formy</p>
+      <div class="sq-num"><b data-count="${r.left ? hrs : 0}">${r.left ? hrs : 0}</b><small>h</small><em class="t-${rt}">${r.left ? (hrs > 48 ? "długo" : hrs > 24 ? "ponad dobę" : "wkrótce") : "gotowy"}</em></div>
+      ${sqPlate(1 - Math.min(1, r.left / 4320), rt)}</button>`);
+  }
+  if (cards.length) html += `<div class="sq-pair">${cards.join("")}</div>`;
+  if (feature("plan_v2")) html += `<button class="sq-card sq-week" data-go-plan aria-label="Ten tydzień: przejdź do planu" hidden>
+      <div class="sq-head"><div><h2>Ten tydzień</h2><p>obciążenie treningowe</p></div>${CAP}</div><div class="sq-week-body"></div></button>`;
+  return html;
+}
+async function fillWeek(box) {
+  const card = box.querySelector(".sq-week");
+  if (!card) return;
+  let w;
+  try { w = await api("/api/week"); } catch { return; }
+  const pct = w.planned_tss ? Math.round(w.tss / w.planned_tss * 100) : 0;
+  card.querySelector(".sq-week-body").innerHTML = `<div class="sq-big"><p><b data-count="${w.tss}">${w.tss}</b><small>${w.planned_tss ? `/${w.planned_tss}` : ""} TSS</small></p>
+      <em>${w.rides} ${w.planned_rides ? `z ${w.planned_rides} ` : ""}jazd · ${hm(w.min * 60)}</em></div>
+    ${w.planned_tss ? `<div class="sq-segs" aria-hidden="true">${Array.from({ length: 20 }, (_, i) => `<i class="${(i + 1) * 5 <= pct ? "on" : ""}" style="--d:${i * 30}ms"></i>`).join("")}</div>` : ""}`;
+  card.hidden = false;
+  animateIn(card);
+}
+document.addEventListener("click", (e) => { if (e.target.closest?.("[data-go-plan]")) showTab("plan"); });
+
+// Small motion: numbers count up, markers slide to their place. Skipped when the phone asks for reduced motion.
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+function animateIn(root) {
+  root.querySelectorAll("[data-x]").forEach((el) => requestAnimationFrame(() => requestAnimationFrame(() => el.style.setProperty("--x", el.dataset.x))));
+  if (calm()) return;
+  root.querySelectorAll("[data-count]").forEach((el) => {
+    const end = parseFloat(el.dataset.count);
+    if (!Number.isFinite(end) || el.dataset.counted) return;
+    el.dataset.counted = "1";
+    const dec = (String(el.dataset.count).split(".")[1] || "").length, t0 = performance.now(), D = 900;
+    const step = (now) => { const k = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = num((end * e).toFixed(dec)); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  });
+}
+
 // Glow look: one glowing gradient ring hugging the readiness number; the advice under it.
 function glowHero(s, h, advice, tone) {
   const C = 80, R = 68, W = 9, len = 2 * Math.PI * R, p = Math.max(0.02, Math.min(1, (s.readiness_score || 0) / 10));
@@ -583,11 +670,12 @@ async function loadToday() {
 
   if (s) {
     const [tone, label, advice] = STATUS[s.status] || ["green", s.status, ""];
-    html += uiGlow() ? glowHero(s, t.sync?.health || {}, advice || label, tone) : `<section class="hero">${ringHTML(s.readiness_score, tone)}
+    if (uiSq()) html += sqTop(t);
+    else html += uiGlow() ? glowHero(s, t.sync?.health || {}, advice || label, tone) : `<section class="hero">${ringHTML(s.readiness_score, tone)}
       <div><h2>${esc(advice || label)}</h2></div></section>
       ${v2 && t.done ? "" : `<p class="verdict">${esc(s.verdict)}</p>`}`;
     html += reportFacts(v2 ? (s.metrics || []).filter((m) => !/^\s*(trening|tydzień)\s*:/i.test(m)) : s.metrics, t.sync?.health);
-    if (v2) html += recoveryCard(t.sync?.health);
+    if (v2 && !uiSq()) html += recoveryCard(t.sync?.health);
     if (v2 && tips.length) html += `<section class="group tips-top"><h2>Wskazówki</h2><ul class="tips">${tips.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></section>`;
   } else {
     html += `<section class="empty-state">
@@ -604,7 +692,7 @@ async function loadToday() {
       <button class="ghost" id="go-profile">Przejdź do połączeń</button></div></section>`;
   }
 
-  if (t.sync?.health) html += statusHTML(t.sync.health, t.history || []);
+  if (t.sync?.health) { const st = statusHTML(t.sync.health, t.history || []); if (!(uiSq() && s)) html += st; }  // also fills the detail sheets
 
   if (t.done && v2) {
     const a = t.done, stat = (v, u, k) => v ? `<div><p><b>${num(v)}</b>${u ? `<small>${u}</small>` : ""}</p><span>${k}</span></div>` : "";
@@ -642,6 +730,7 @@ async function loadToday() {
   if (s?.updated) html += `<p class="updated">Raport z ${esc(fmtTime(s.updated))}</p>`;
   box.innerHTML = html;
   loadRideCharts(box);
+  if (uiSq()) { animateIn(box); fillWeek(box); }
   const rings = box.querySelectorAll(".ring .value");
   if (rings.length) requestAnimationFrame(() => requestAnimationFrame(() => rings.forEach((r) => (r.style.strokeDashoffset = r.dataset.offset))));
   const btn = $("#today-report");
@@ -1227,7 +1316,7 @@ function batteryV2(h) {
 }
 function recoveryVizV2(h, hist) {
   const ms = ["hrv", "rhr"].map((k) => metricState(k, h, hist)).filter((m) => m && m.pts.length >= 2);
-  return `${sleepChart(h, hist)}${ms.length ? `<div class="viz-pair">${ms.map(sparkTile).join("")}</div>` : ""}${batteryV2(h)}`;
+  return `${sleepChart(h, hist)}${ms.length ? `<div class="viz-pair">${ms.map(sparkTile).join("")}</div>` : ""}${uiSq() ? "" : batteryV2(h)}`;
 }
 
 // --- a finished ride's heart rate, for the Moc / Tętno switch ---
