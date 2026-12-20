@@ -556,6 +556,14 @@ function softArc(p) {
     <path d="${arc(0, Math.max(0.01, p))}" class="sa-val" stroke-dasharray="${(len * p).toFixed(1)} ${len.toFixed(1)}" stroke-dashoffset="${(len * p).toFixed(1)}" data-off="0"/>
     <circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="5" class="sa-dot"/></svg>`;
 }
+// Body Battery as a rolling scale: a strip of 100…0 slides up from above the morning value and settles on now.
+const WHEEL_ROW = 40;
+function softWheel(now, morning) {
+  const from = Math.min(100, Math.max(now + 15, morning + 10)), y = (n) => -(100 - n) * WHEEL_ROW;  // row of number n at the centre
+  const rows = Array.from({ length: 101 }, (_, i) => 100 - i).map((n) => `<span class="${n === now ? "cur" : ""}" style="--d:${Math.abs(n - now)}">${n}</span>`).join("");
+  return `<div class="soft-wheel" aria-label="Teraz ${now}, rano ${morning}" role="img">
+    <div class="wheel-strip" style="--wy:${y(from)}px" data-wheel="${y(now)}px" aria-hidden="true">${rows}</div></div>`;
+}
 function softTop(t, { v, max, garmin, stats, h, hist }) {
   const s = t.summary || {};
   const word = garmin ? (READY[h.readiness_level] || band(v, [[24, "słaba"], [49, "niska"], [74, "umiarkowana"], [100, "wysoka"]]))[0] : (STATUS[s.status] || [])[1] || "";
@@ -580,9 +588,7 @@ function softTop(t, { v, max, garmin, stats, h, hist }) {
     const hi = h.body_battery_high || h.body_battery;
     cards.push(`<button class="sq-card soft-pastel" data-info="battery" aria-label="Body Battery ${h.body_battery}, rano ${hi}. Szczegóły">
       <span class="soft-tag">Body Battery</span>
-      <div class="soft-wheel"><span class="w-far">${Math.min(100, hi + 10)}</span><span class="w-near">${hi}</span><b data-count="${h.body_battery}">${h.body_battery}</b>
-        <span class="w-near">${Math.max(0, h.body_battery - 10)}</span><span class="w-far">${Math.max(0, h.body_battery - 20)}</span></div>
-      <i class="soft-ticks l"></i><i class="soft-ticks r"></i></button>`);
+      ${softWheel(h.body_battery, hi)}<i class="soft-ticks l"></i><i class="soft-ticks r"></i></button>`);
   }
   if (r) {
     const hrs = Math.ceil(r.left / 60), done = new Date(Date.now() + r.left * 60000);
@@ -644,6 +650,12 @@ document.addEventListener("click", (e) => { if (e.target.closest?.("[data-go-pla
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 function animateIn(root) {
   root.querySelectorAll("[data-x]").forEach((el) => requestAnimationFrame(() => requestAnimationFrame(() => el.style.setProperty("--x", el.dataset.x))));
+  root.querySelectorAll("[data-wheel]").forEach((el) => {
+    const card = el.closest(".soft-pastel"), land = () => card?.classList.add("landed");
+    if (calm()) { el.style.setProperty("--wy", el.dataset.wheel); land(); return; }
+    el.addEventListener("transitionend", land, { once: true });
+    requestAnimationFrame(() => requestAnimationFrame(() => { el.style.setProperty("--wy", el.dataset.wheel); card?.classList.add("rolling"); }));
+  });
   root.querySelectorAll("[data-off]").forEach((el) => requestAnimationFrame(() => requestAnimationFrame(() => (el.style.strokeDashoffset = el.dataset.off))));
   if (calm()) return;
   root.querySelectorAll("[data-count]").forEach((el) => {
