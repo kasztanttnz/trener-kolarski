@@ -504,35 +504,66 @@ function sqStat(v, unit, label, pct, tone) {
 const CAP = `<span class="cap" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M4 10h11M11 5.5L15.5 10 11 14.5"/></svg></span>`;
 function sqTop(t) {
   const s = t.summary || {}, h = t.sync?.health || {}, hist = t.history || [];
-  const [tone, , advice] = STATUS[s.status] || ["green", "", ""];
-  const score = s.readiness_score || 0, stats = [];
-  if (h.sleep_score != null) stats.push(sqStat(h.sleep_score, "%", "Sen", h.sleep_score, h.sleep_score >= 80 ? "good" : h.sleep_score >= 60 ? "mid" : "bad"));
+  const garmin = h.readiness_score != null, v = garmin ? h.readiness_score : (s.readiness_score || 0), max = garmin ? 100 : 10;
+  const stat = (val, unit, label, tone) => `<div class="sq-stat"><p><b class="t-${tone}" data-count="${val}">${val}</b><small>${unit}</small></p><span>${label}</span></div>`;
+  const stats = [];
+  if (h.sleep_score != null) stats.push(stat(h.sleep_score, "%", "Sen", h.sleep_score >= 80 ? "good" : h.sleep_score >= 60 ? "mid" : "bad"));
   const hv = metricState("hrv", h, hist);
-  if (hv) stats.push(sqStat(hv.v, "ms", "HRV", hv.lo ? (hv.v - (hv.lo - 10)) / ((hv.hi + 10) - (hv.lo - 10)) * 100 : 50, SQ_TONE[hv.tone]));
-  if (h.stress_avg != null) stats.push(sqStat(h.stress_avg, "", "Stres", h.stress_avg, h.stress_avg <= 25 ? "good" : h.stress_avg <= 50 ? "mid" : "bad"));
-  let html = `<button class="sq-card sq-hero" data-hero-info aria-label="Gotowość ${score} na 10. ${esc(advice)}. Szczegóły">
-    <div class="sq-head"><div><h2>Gotowość</h2><p>${h.readiness_score != null ? `Garmin ${h.readiness_score}/100` : "ocena trenera na dziś"}</p></div>${CAP}</div>
-    <div class="sq-big"><p><b data-count="${score}">${score}</b><small>/10</small></p><em class="t-${SQ_TONE[tone]}">${esc(advice)}</em></div>
-    <div class="sq-scale" aria-hidden="true"><span class="sq-track"></span><span class="sq-fill" style="--x:0%" data-x="${score * 10}%"></span>
-      ${[30, 60, 85].map((p, i) => `<u style="left:${p}%" class="u${i}"></u>`).join("")}<i class="sq-dot t-${SQ_TONE[tone]}" style="--x:0%" data-x="${score * 10}%"></i></div>
-    ${stats.length ? `<div class="sq-stats">${stats.join("")}</div>` : ""}</button>`;
+  if (hv) stats.push(stat(hv.v, "ms", "HRV", SQ_TONE[hv.tone]));
+  if (h.stress_avg != null) stats.push(stat(h.stress_avg, "", "Stres", h.stress_avg <= 25 ? "good" : h.stress_avg <= 50 ? "mid" : "bad"));
+  const R = 58, len = 2 * Math.PI * R, p = Math.max(0.01, Math.min(1, v / max));
+  let html = `<button class="sq-card sq-hero" ${garmin ? 'data-info="ready"' : "data-hero-info"} aria-label="Gotowość ${v} na ${max}. Szczegóły">
+    <div class="sq-head"><div><h2>Gotowość</h2><p>${garmin ? "Garmin" : "ocena trenera"}</p></div>${CAP}</div>
+    <div class="sq-ready">
+      <div class="sq-ring"><svg viewBox="0 0 140 140" aria-hidden="true"><defs><linearGradient id="sqrg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F59A5A"/><stop offset="1" stop-color="#E25A4B"/></linearGradient></defs>
+        <circle class="sq-ring-track" cx="70" cy="70" r="${R}"/>
+        <circle class="sq-ring-val" cx="70" cy="70" r="${R}" stroke-dasharray="${len.toFixed(1)}" stroke-dashoffset="${len.toFixed(1)}" data-off="${(len * (1 - p)).toFixed(1)}"/></svg>
+        <div class="sq-ring-num"><b data-count="${v}">${v}</b><small>/${max}</small></div></div>
+      ${stats.length ? `<div class="sq-stats sq-stats-v">${stats.join("")}</div>` : ""}
+    </div></button>`;
   const r = recoveryLeft(h), cards = [];
   if (h.body_battery != null) {
-    const good = true, used = (h.body_battery_high || h.body_battery) - h.body_battery;  // the one green card, like the reference
+    const used = (h.body_battery_high || h.body_battery) - h.body_battery;
     cards.push(`<button class="sq-card sq-mini sq-green" data-info="battery" aria-label="Body Battery ${h.body_battery}. Szczegóły">
       <h2>Body Battery</h2><p>zapas energii</p>
-      <div class="sq-num"><b data-count="${h.body_battery}">${h.body_battery}</b><small>%</small>${used > 0 ? `<em class="${good ? "" : "t-bad"}">−${used} <small>od rana</small></em>` : ""}</div></button>`);
+      <div class="sq-num"><b data-count="${h.body_battery}">${h.body_battery}</b><small>%</small>${used > 0 ? `<em>−${used} <small>od rana</small></em>` : ""}</div></button>`);
   }
   if (r) {
-    const hrs = Math.ceil(r.left / 60), rt = r.left === 0 ? "good" : hrs > 48 ? "bad" : hrs > 24 ? "mid" : "good";
-    cards.push(`<button class="sq-card sq-mini" data-recovery-info aria-label="Czas regeneracji ${hrs} godzin. Szczegóły">
+    const hrs = Math.ceil(r.left / 60), done = new Date(Date.now() + r.left * 60000);
+    const when = r.left ? done.toLocaleString("pl-PL", localISO(done) === localISO() ? { hour: "2-digit", minute: "2-digit" } : { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+    cards.push(`<button class="sq-card sq-mini" data-recovery-info aria-label="Czas regeneracji ${hrs} godzin${when ? `, do ${when}` : ""}. Szczegóły">
       <h2>Regeneracja</h2><p>do pełnej formy</p>
-      <div class="sq-num"><b data-count="${r.left ? hrs : 0}">${r.left ? hrs : 0}</b><small>h</small><em class="t-${rt}">${r.left ? (hrs > 48 ? "długo" : hrs > 24 ? "ponad dobę" : "wkrótce") : "gotowy"}</em></div></button>`);
+      <div class="sq-num"><b data-count="${r.left ? hrs : 0}">${r.left ? hrs : 0}</b><small>h</small></div>
+      <p class="sq-when">${r.left ? `pełna regeneracja<br><b>${esc(when)}</b>` : "<b>zregenerowany</b>"}</p></button>`);
   }
   if (cards.length) html += `<div class="sq-pair">${cards.join("")}</div>`;
   if (feature("plan_v2")) html += `<button class="sq-card sq-week" data-go-plan aria-label="Ten tydzień: przejdź do planu" hidden>
       <div class="sq-head"><div><h2>Ten tydzień</h2><p>obciążenie treningowe</p></div>${CAP}</div><div class="sq-week-body"></div></button>`;
   return html;
+}
+// The week as one segment per planned ride: lit = ridden (extra rides beyond the plan get their own outlined segment).
+function weekSegs(w) {
+  const n = Math.max(w.planned_rides || 0, w.rides || 0);
+  if (!n) return "";
+  return `<div class="sq-rides" style="--n:${n}" aria-label="${w.rides} z ${w.planned_rides} zaplanowanych jazd">${Array.from({ length: n }, (_, i) =>
+    `<i class="${i < w.rides ? "on" : ""}${i >= (w.planned_rides || 0) ? " extra" : ""}" style="--d:${i * 90}ms"></i>`).join("")}</div>`;
+}
+async function fillVo2(box) {
+  const tile = box.querySelector(".vo2-tile");
+  if (!tile || !feature("vo2max_detail")) return;
+  let rows;
+  try { rows = (await api("/api/vo2max")).rows || []; } catch { return; }
+  const since = localISO(new Date(Date.now() - 60 * 86400000)), pts = rows.filter((r) => r.date >= since);
+  const before = rows.filter((r) => r.date < since).pop();
+  if (before) pts.unshift({ ...before, date: since });
+  if (pts.length < 2) return;
+  const vals = pts.map((p) => p.vo2max), lo = Math.min(...vals) - 0.3, hi = Math.max(...vals) + 0.3, W = 120, H = 30;
+  const t0 = new Date(pts[0].date), t1 = new Date(localISO());
+  const x = (d) => ((new Date(d) - t0) / Math.max(1, t1 - t0)) * W, y = (v) => H - 3 - (v - lo) / (hi - lo) * (H - 6);
+  let path = "", lastY = y(vals[0]);
+  pts.forEach((p, i) => { const X = x(p.date).toFixed(1), Y = y(p.vo2max).toFixed(1); path += i ? ` H${X} V${Y}` : `M0,${Y}`; lastY = Y; });
+  path += ` H${W}`;
+  tile.insertAdjacentHTML("beforeend", `<svg class="vo2-spark" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d="${path}"/><circle cx="${W}" cy="${lastY}" r="3"/></svg>`);
 }
 async function fillWeek(box) {
   const card = box.querySelector(".sq-week");
@@ -541,8 +572,7 @@ async function fillWeek(box) {
   try { w = await api("/api/week"); } catch { return; }
   const pct = w.planned_tss ? Math.round(w.tss / w.planned_tss * 100) : 0;
   card.querySelector(".sq-week-body").innerHTML = `<div class="sq-big"><p><b data-count="${w.tss}">${w.tss}</b><small>${w.planned_tss ? `/${w.planned_tss}` : ""} TSS</small></p>
-      <em>${w.rides} ${w.planned_rides ? `z ${w.planned_rides} ` : ""}jazd · ${hm(w.min * 60)}</em></div>
-    ${w.planned_tss ? `<div class="sq-segs" aria-hidden="true">${Array.from({ length: 20 }, (_, i) => `<i class="${(i + 1) * 5 <= pct ? "on" : ""}" style="--d:${i * 30}ms"></i>`).join("")}</div>` : ""}`;
+      <em>${w.rides} ${w.planned_rides ? `z ${w.planned_rides} ` : ""}jazd · ${hm(w.min * 60)}</em></div>${weekSegs(w)}`;
   card.hidden = false;
   animateIn(card);
 }
@@ -552,6 +582,7 @@ document.addEventListener("click", (e) => { if (e.target.closest?.("[data-go-pla
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 function animateIn(root) {
   root.querySelectorAll("[data-x]").forEach((el) => requestAnimationFrame(() => requestAnimationFrame(() => el.style.setProperty("--x", el.dataset.x))));
+  root.querySelectorAll("[data-off]").forEach((el) => requestAnimationFrame(() => requestAnimationFrame(() => (el.style.strokeDashoffset = el.dataset.off))));
   if (calm()) return;
   root.querySelectorAll("[data-count]").forEach((el) => {
     const end = parseFloat(el.dataset.count);
@@ -595,7 +626,9 @@ function syncLineHTML(ts) {
   if (!ts) return `<p class="sync-line" id="sync-line">Pociągnij w dół, żeby pobrać dane</p>`;
   const d = new Date(ts), today = localISO() === localISO(d);
   const when = today ? `dziś ${d.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })}` : fmtTime(ts);
-  return `<p class="sync-line" id="sync-line"><span class="sync-dot" aria-hidden="true"></span>Synchronizacja ${esc(when)}</p>`;
+  const rep = uiSq() && todayData?.summary?.updated ? new Date(todayData.summary.updated) : null;
+  const repWhen = rep ? (localISO(rep) === localISO() ? rep.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" }) : fmtTime(rep)) : "";
+  return `<p class="sync-line" id="sync-line"><span class="sync-dot" aria-hidden="true"></span>Synchronizacja ${esc(when)}${repWhen ? ` · raport ${esc(repWhen)}` : ""}</p>`;
 }
 
 function openWorkout(t, wasPlan = false) {
@@ -658,7 +691,7 @@ async function loadToday() {
     else html += uiGlow() ? glowHero(s, t.sync?.health || {}, advice || label, tone) : `<section class="hero">${ringHTML(s.readiness_score, tone)}
       <div><h2>${esc(advice || label)}</h2></div></section>
       ${v2 && t.done ? "" : `<p class="verdict">${esc(s.verdict)}</p>`}`;
-    html += reportFacts(v2 ? (s.metrics || []).filter((m) => !/^\s*(trening|tydzień)\s*:/i.test(m)) : s.metrics, t.sync?.health);
+    if (!uiSq()) html += reportFacts(v2 ? (s.metrics || []).filter((m) => !/^\s*(trening|tydzień)\s*:/i.test(m)) : s.metrics, t.sync?.health);
     if (v2 && !uiSq()) html += recoveryCard(t.sync?.health);
     if (v2 && tips.length) html += `<section class="group tips-top"><h2>Wskazówki</h2><ul class="tips">${tips.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></section>`;
   } else {
@@ -711,10 +744,10 @@ async function loadToday() {
   if (t.sync?.health) html += `<section class="group"><h2>Sen i trendy</h2>${recoveryHTML(t.sync.health, t.history || [], true)}</section>`;
   if (!v2 && t.events?.length) html += `<section class="group"><h2>Najbliższe starty</h2>${eventsHTML(t.events)}</section>`;
   if (t.goals?.length) html += `<section class="group"><h2>Cele</h2>${goalsHTML(t.goals)}</section>`;
-  if (s?.updated) html += `<p class="updated">Raport z ${esc(fmtTime(s.updated))}</p>`;
+  if (s?.updated && !uiSq()) html += `<p class="updated">Raport z ${esc(fmtTime(s.updated))}</p>`;
   box.innerHTML = html;
   loadRideCharts(box);
-  if (uiSq()) { animateIn(box); fillWeek(box); }
+  if (uiSq()) { animateIn(box); fillWeek(box); fillVo2(box); }
   const rings = box.querySelectorAll(".ring .value");
   if (rings.length) requestAnimationFrame(() => requestAnimationFrame(() => rings.forEach((r) => (r.style.strokeDashoffset = r.dataset.offset))));
   const btn = $("#today-report");
@@ -754,7 +787,10 @@ function sleepChart(h, hist) {
   let html = `<div class="viz-card" data-card="sleep">
     <div class="viz-head"><div><div class="k">Sen ${dayTag("sleep", sel)}</div><div class="big">${d.sleep_h ? hm(d.sleep_h * 3600) : "–"}</div></div>
       <div class="viz-side">${d.sleep_score ? `<div><b>${d.sleep_score}</b> wynik</div>` : ""}${d.sleep_start ? `<div>${d.sleep_start}–${d.sleep_end}</div>` : ""}</div></div>`;
-  if (total) {
+  if (total && uiSq()) {
+    html += `<div class="sq-phases">${STAGES.filter(([k]) => d[k]).map(([k, label]) =>
+      `<div><b>${hm(d[k])}</b><span>${label}</span><i style="--x:${(d[k] / total * 100).toFixed(0)}%"></i></div>`).join("")}</div>`;
+  } else if (total) {
     html += `<div class="stack-bar" role="img" aria-label="Fazy snu">${STAGES.filter(([k]) => d[k]).map(([k, label, c]) =>
       `<span style="flex:${d[k]};background:${stageC(k, c)}" data-tip="${label}: ${hm(d[k])}"></span>`).join("")}</div>
       <ul class="legend">${STAGES.filter(([k]) => d[k]).map(([k, label, c]) =>
@@ -1034,6 +1070,19 @@ function reportFacts(metrics, h) {
 
 // --- training load and training status, explained the way Garmin shows them ---
 function openSheet(html) { $("#info-body").innerHTML = html; $("#info-sheet").showModal(); }
+// Red-cards look: everything before the first subheading stays put, the rest scrolls under it.
+new MutationObserver(() => {
+  const body = $("#info-body");
+  if (!uiSq() || body.firstElementChild?.classList.contains("sheet-top")) return;
+  const first = body.querySelector(":scope > h3");
+  if (!first) return;
+  const top = document.createElement("div"), rest = document.createElement("div");
+  top.className = "sheet-top"; rest.className = "sheet-scroll";
+  let n = body.firstChild;
+  while (n && n !== first) { const next = n.nextSibling; top.appendChild(n); n = next; }
+  while (body.firstChild) rest.appendChild(body.firstChild);
+  body.append(top, rest);
+}).observe(document.getElementById("info-body"), { childList: true });
 
 const ACWR_SCALE = [[0, 0.79, "za mało bodźca", "amber"], [0.8, 1.3, "optymalnie", "green"], [1.31, 1.5, "wysoko, uważaj", "amber"], [1.51, 9, "za szybki wzrost", "red"]];
 function openLoadInfo() {
@@ -1218,7 +1267,7 @@ function halfTile(m) {
 }
 // A glance at the last few days: line, normal range, today's dot in the state colour.
 function sparkTile(m) {
-  const pts = m.pts.slice(-5), W = 140, H = 46, L = 6, R = 6, T = 8, B = 8;
+  const pts = m.pts.slice(uiSq() ? -4 : -5), W = 140, H = 46, L = 6, R = 6, T = 8, B = 8;
   const vals = pts.map((p) => p.v).concat(m.lo != null ? [m.lo, m.hi] : []);
   let lo = Math.min(...vals), hi = Math.max(...vals); const pad = Math.max(1.5, (hi - lo) * 0.15); lo -= pad; hi += pad;
   const x = (i) => L + (i / Math.max(1, pts.length - 1)) * (W - L - R), y = (v) => T + (hi - v) / (hi - lo) * (H - T - B);
@@ -1231,7 +1280,7 @@ function sparkTile(m) {
       ${uiGlow() ? `<defs><linearGradient id="sp${m.key}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" class="s0"/><stop offset="1" class="s1"/></linearGradient></defs>
         <path d="${line} L${x(last).toFixed(1)},${H} L${x(0).toFixed(1)},${H} Z" fill="url(#sp${m.key})" class="area"/>` : ""}
       <path d="${line}" class="line"/>${pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="${i === last ? 4.5 : 2.5}" class="${i === last ? `hg-dot tone-${m.tone}` : "dot"}"/>`).join("")}</svg>
-    <div class="s spark-days"><span>${dayShort(pts[0].date)}</span><span>${isToday(pts[last].date) ? "dziś" : dayShort(pts[last].date)}</span></div></button>`;
+    <div class="s spark-days"><span>${dayShort(pts[uiSq() && pts.length > 3 ? 1 : 0].date)}</span><span>${isToday(pts[last].date) ? "dziś" : dayShort(pts[last].date)}</span></div></button>`;
 }
 // Detail sheet: the gauge, every day we have with its value, what the number means.
 function metricChart(m) {
@@ -1484,7 +1533,7 @@ function weekHTML(w) {
     return `<section class="sq-card sq-week sq-static" aria-label="Ten tydzień">
       <div class="sq-head"><div><h2>Ten tydzień</h2><p>${d(w.start)} – ${d(w.end)}</p></div><span class="sq-pct">${pct}<small>%</small></span></div>
       <div class="sq-big"><p><b data-count="${w.tss}">${w.tss}</b><small>${w.planned_tss ? `/${w.planned_tss}` : ""} TSS</small></p><em>${w.rides} ${w.planned_rides ? `z ${w.planned_rides} ` : ""}jazd · ${hm(w.min * 60)}</em></div>
-      ${w.planned_tss ? `<div class="sq-segs" aria-hidden="true">${Array.from({ length: 20 }, (_, i) => `<i class="${(i + 1) * 5 <= pct ? "on" : ""}" style="--d:${i * 30}ms"></i>`).join("")}</div>` : ""}</section>`;
+      ${weekSegs(w)}</section>`;
   }
   const pct = w.planned_tss ? Math.round(w.tss / w.planned_tss * 100) : 0;
   const tone = !w.planned_tss ? "" : pct >= 85 ? "green" : pct >= 50 ? "amber" : "";
@@ -1613,7 +1662,7 @@ function profileHTML(text) {
     ["FTP", pick(/FTP[^\n:]*:\s*\**\s*(\d{2,3})\s*W/i), "W"],
     ["Waga", pick(/Waga[^\n:]*:\s*\**\s*(\d{2,3}(?:[.,]\d)?)\s*kg/i), "kg"],
     ["VO2max", (text.match(/VO2max[^\n]*/i)?.[0].replace(/\([^)]*\)/g, "").match(/\b\d{2},\d\b/g) || []).pop() || null, ""],
-    ["Tętno maks.", pick(/[Tt]ętno maks[^\n:]*:\s*\**\s*(\d{3})/), "bpm"],
+    [uiSq() ? "HR max" : "Tętno maks.", pick(/[Tt]ętno maks[^\n:]*:\s*\**\s*(\d{3})/), "bpm"],
   ].filter(([, v]) => v);
   const sections = [];
   let cur = null;

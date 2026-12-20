@@ -1501,3 +1501,74 @@ details.plan-day[open]:has(.zoom-chart) > summary .wviz { display: none; }
 .sq :is(.sq-big, .sq-num) b, .sq .sq-big b { font-weight: 200; }
 .sq .sq-stat b { font-weight: 300; }
 .sq :is(.act-stats, .facts, .viz-card .big, .htile .big, .bg-center, .ring-num) b { font-weight: 200; }
+
+/* ===== red-cards look, round 2 ===== */
+/* Gotowość: Garmin's score in a filling ring, the three values stacked beside it */
+.sq-ready { display: grid; grid-template-columns: 150px 1fr; gap: 18px; align-items: center; margin-top: 16px; }
+.sq-ring { position: relative; width: 150px; height: 150px; }
+.sq-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+.sq-ring circle { fill: none; stroke-width: 9; }
+.sq-ring-track { stroke: rgba(255, 255, 255, .07); }
+.sq-ring-val { stroke: url(#sqrg); stroke-linecap: round; filter: drop-shadow(0 0 8px rgba(226, 90, 75, .45)); transition: stroke-dashoffset 1.3s cubic-bezier(.2, .8, .2, 1); }
+.sq-ring-num { position: absolute; inset: 0; display: flex; align-items: baseline; justify-content: center; padding-top: 50px; }
+.sq-ring-num b { font-family: var(--display); font-size: 54px; font-weight: 200; line-height: 1; letter-spacing: -.03em; }
+.sq-ring-num small { font-size: 14px; color: var(--muted); margin-left: 2px; }
+.sq-stats-v { grid-template-columns: 1fr; margin-top: 0; gap: 0; }
+.sq-stats-v .sq-stat { border-left: 0; padding: 9px 0; border-top: 1px solid rgba(255, 255, 255, .07); display: flex; align-items: baseline; justify-content: space-between; }
+.sq-stats-v .sq-stat:first-child { border-top: 0; }
+.sq-stats-v .sq-stat span { order: -1; margin: 0; font-size: 14px; }
+.sq-stats-v .sq-stat b { font-size: 24px; }
+.sq .sq-ready b { font-weight: 200; }
+@media (prefers-reduced-motion: reduce) { .sq-ring-val { transition: none; } }
+
+/* recovery: when it's done */
+.sq-when { margin: 10px 0 0; font-size: 12px; color: var(--muted); line-height: 1.35; }
+.sq-when b { color: var(--ink); font-size: 14px; font-weight: 400; }
+
+/* the week: one capsule per planned ride */
+.sq-rides { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 8px; margin-top: 18px; }
+.sq-rides i { height: 12px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .02); }
+.sq-rides i.on { box-shadow: 0 4px 14px rgba(226, 90, 75, .35), inset 0 1px 0 rgba(255, 255, 255, .3);
+  background: linear-gradient(90deg, #E25A4B, #F0904F); animation: ride-in .6s cubic-bezier(.2, .8, .2, 1) both; animation-delay: var(--d); }
+.sq-rides i.extra { box-shadow: inset 0 0 0 1px rgba(240, 144, 79, .6); }
+.sq-rides i.extra.on { box-shadow: 0 4px 14px rgba(240, 144, 79, .3); }
+@keyframes ride-in { from { transform: scaleX(.3); opacity: 0; transform-origin: left; } }
+@media (prefers-reduced-motion: reduce) { .sq-rides i.on { animation: none; } }
+
+/* sleep: the phases as four columns with a thin share bar; nights coloured by how good they were */
+.sq-phases { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 14px; }
+.sq-phases > div { padding: 2px 10px; border-left: 1px solid rgba(255, 255, 255, .08); min-width: 0; }
+.sq-phases > div:first-child { border-left: 0; padding-left: 0; }
+.sq-phases b { display: block; font-size: 15px; font-weight: 300; white-space: nowrap; }
+.sq-phases span { display: block; font-size: 12px; color: var(--muted); margin-top: 1px; }
+.sq-phases i { display: block; height: 3px; margin-top: 8px; border-radius: 3px; background: linear-gradient(90deg, #F2E6DF var(--x), rgba(255, 255, 255, .08) var(--x)); }
+.sq .chart .bar-q { opacity: .9; }
+.sq .chart .q-good, .sq .legend .q-good { fill: #EDE5DF; background: #EDE5DF; color: #EDE5DF; }
+.sq .chart .q-ok, .sq .legend .q-ok { fill: #F0904F; background: #F0904F; color: #F0904F; }
+.sq .chart .q-bad, .sq .legend .q-bad { fill: #FF3D5E; background: #FF3D5E; color: #FF3D5E; }
+.sq .chart .bar-q.on { filter: drop-shadow(0 0 6px currentColor); }
+
+/* HRV / resting HR: three days, the earlier one fading in from the left */
+.sq .htile.spark .spark-svg { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 40%); mask-image: linear-gradient(90deg, transparent 0, #000 40%); }
+.sq .htile .spark-days span:first-child { padding-left: 30%; }
+
+/* VO2max tile: a small step line of the last two months */
+.vo2-spark { display: block; width: 100%; height: 30px; margin-top: 8px; overflow: visible; }
+.vo2-spark path { fill: none; stroke: var(--g); stroke-width: 1.6; stroke-linejoin: round; }
+.vo2-spark circle { fill: var(--g); }
+
+/* popups: a fixed top, the explanations scroll below in smaller grey text; the close button is just an × */
+.sq #info-sheet[open] { display: flex; flex-direction: column; overflow: hidden; }
+.sq #info-body { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.sq .sheet-top { flex: none; }
+.sq .sheet-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -20px; padding: 6px 20px 8px;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 18px); mask-image: linear-gradient(180deg, transparent 0, #000 18px); }
+.sq .sheet-scroll p, .sq .sheet-scroll li { font-size: 14px; line-height: 1.55; color: var(--muted); }
+.sq .sheet-scroll h3 { font-size: 13px; margin-top: 14px; }
+.sq .sheet-close { background: none !important; box-shadow: none !important; width: 40px; height: 40px; font-size: 26px; font-weight: 200; color: var(--ink); }
+
+/* profile values fit their tiles */
+.sq .facts > div { min-width: 0; padding: 14px 12px 12px; }
+.sq .facts b { font-size: clamp(20px, 6.4vw, 26px); white-space: nowrap; }
+.sq .facts small { font-size: 11px; }
+.sq .facts span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
