@@ -65,6 +65,7 @@ FEATURES: dict[str, tuple[str, str]] = {
     "glow_ui": ("Nowy wygląd", "Ciemny wygląd z poświatą: szklane karty z kolorem danej wartości, świecące pierścienie i wykresy, pływający pasek zakładek, nowa czcionka liczb. Zawsze ciemny."),
     "lime_ui": ("Wygląd czarny z akcentem", "Czarny wygląd z jednym jasnoniebieskim akcentem: okrągłe przyciski z obwódką, kropkowane tła wykresów, pasek ikon z kolorową pigułką. Ma pierwszeństwo przed „Nowy wygląd”."),
     "sq_ui": ("Wygląd czerwone karty", "Czarne, mocno zaokrąglone karty z jedną czerwoną w pomarańczowe paski, cienkie duże liczby, przyciski-pigułki ze strzałką, podziałki i małe paski zakresu; nowy układ góry ekranu Dzisiaj i drobne animacje. Ma pierwszeństwo przed innymi wyglądami."),
+    "soft_ui": ("Wygląd jasny, miękki", "Jasny wygląd: prawie białe karty z miękkim cieniem, granatowy tekst (Outfit), szałwiowy pas u góry z białym arkuszem, pastelowa karta, okrągłe przyciski z obwódką, cienkie łuki. Ma pierwszeństwo przed innymi wyglądami."),
     "wahoo": ("Połączenie z Wahoo", "Ustawienia → Połączenia → Wahoo: jazdy z licznika ELEMNT / trenażera KICKR (moc, tętno, TSS)."),
 }
 RELEASED: set[str] = set()

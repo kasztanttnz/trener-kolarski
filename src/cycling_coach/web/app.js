@@ -15,7 +15,8 @@ let FEATURES = {};
 try { FEATURES = JSON.parse(storageGet("features") || "{}"); } catch { FEATURES = {}; }
 const feature = (k) => !!FEATURES[k];
 // The dark looks share one structure: "glow" (glass, colour) and "lime" (black, one lime accent) on top of it.
-const uiSq = () => feature("sq_ui");
+const uiSoft = () => feature("soft_ui");
+const uiSq = () => feature("sq_ui") || uiSoft();
 const uiLime = () => feature("lime_ui") && !uiSq();
 const uiGlow = () => feature("glow_ui") || feature("lime_ui") || uiSq();
 async function loadFeatures() {
@@ -34,11 +35,12 @@ function applyTheme() {
   const root = document.documentElement;
   if (feature("dark_mode")) root.dataset.theme = themePref(); else delete root.dataset.theme;
   root.classList.toggle("center-popups", feature("center_popups"));
-  root.classList.toggle("glow", uiGlow());
+  root.classList.toggle("glow", uiGlow() && !uiSoft());
+  root.classList.toggle("soft", uiSoft());
   root.classList.toggle("lime", uiLime());
   root.classList.toggle("sq", uiSq());
-  const dark = uiGlow() || root.dataset.theme === "dark" || (root.dataset.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", uiSq() ? "#070606" : uiLime() ? "#0D0E10" : uiGlow() ? "#0A0C1B" : dark ? "#0E151C" : "#F5F7F9");
+  const dark = (uiGlow() && !uiSoft()) || root.dataset.theme === "dark" || (root.dataset.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", uiSoft() ? "#7E9A80" : uiSq() ? "#070606" : uiLime() ? "#0D0E10" : uiGlow() ? "#0A0C1B" : dark ? "#0E151C" : "#F5F7F9");
   document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", dark ? "dark" : "light");
   document.querySelectorAll("[data-theme-pick]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.themePick === themePref())));
   const st = document.getElementById("st-theme");
@@ -501,7 +503,9 @@ function sqStat(v, unit, label, pct, tone) {
   return `<div class="sq-stat"><p><b class="t-${tone}" data-count="${v}">${v}</b><small>${unit}</small></p><span>${label}</span>
     <div class="mbar" aria-hidden="true"><i class="t-${tone}" style="--x:0%" data-x="${Math.max(4, Math.min(96, pct)).toFixed(0)}%"></i></div></div>`;
 }
-const CAP = `<span class="cap" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M4 10h11M11 5.5L15.5 10 11 14.5"/></svg></span>`;
+const CAP_ARROW = `<span class="cap" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M4 10h11M11 5.5L15.5 10 11 14.5"/></svg></span>`;
+const CAP_DOTS = `<span class="cap cap-dots" aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="4.5" r="1.4"/><circle cx="10" cy="10" r="1.4"/><circle cx="10" cy="15.5" r="1.4"/></svg></span>`;
+const CAP = { toString: () => (uiSoft() ? CAP_DOTS : CAP_ARROW) };
 function sqTop(t) {
   const s = t.summary || {}, h = t.sync?.health || {}, hist = t.history || [];
   const garmin = h.readiness_score != null, v = garmin ? h.readiness_score : (s.readiness_score || 0), max = garmin ? 100 : 10;
@@ -512,6 +516,7 @@ function sqTop(t) {
   if (hv) stats.push(stat(hv.v, "ms", "HRV", SQ_TONE[hv.tone]));
   if (h.stress_avg != null) stats.push(stat(h.stress_avg, "", "Stres", h.stress_avg <= 25 ? "good" : h.stress_avg <= 50 ? "mid" : "bad"));
   const R = 58, len = 2 * Math.PI * R, p = Math.max(0.01, Math.min(1, v / max));
+  if (uiSoft()) return softTop(t, { v, max, garmin, stats, h, hist });
   let html = `<button class="sq-card sq-hero" ${garmin ? 'data-info="ready"' : "data-hero-info"} aria-label="Gotowość ${v} na ${max}. Szczegóły">
     <div class="sq-head"><div><h2>Gotowość</h2><p>${garmin ? "Garmin" : "ocena trenera"}</p></div>${CAP}</div>
     <div class="sq-ready">
@@ -541,10 +546,63 @@ function sqTop(t) {
       <div class="sq-head"><div><h2>Ten tydzień</h2><p>obciążenie treningowe</p></div>${CAP}</div><div class="sq-week-body"></div></button>`;
   return html;
 }
+// --- soft look (soft_ui): light cards; readiness as a thin arc, Body Battery on a pastel card with a scale ---
+function softArc(p) {
+  // a 220° arc opening at the bottom; the value runs from the left end
+  const C = 120, R = 96, a0 = 160, sweep = 220, pt = (k) => { const a = (a0 + sweep * k) * Math.PI / 180; return [C + R * Math.cos(a), C + R * Math.sin(a)]; };
+  const arc = (k1, k2) => { const [x1, y1] = pt(k1), [x2, y2] = pt(k2); return `M${x1.toFixed(1)},${y1.toFixed(1)} A${R},${R} 0 ${sweep * (k2 - k1) > 180 ? 1 : 0} 1 ${x2.toFixed(1)},${y2.toFixed(1)}`; };
+  const len = Math.PI * 2 * R * sweep / 360, [dx, dy] = pt(p);
+  return `<svg class="soft-arc" viewBox="0 0 240 150" aria-hidden="true"><path d="${arc(0, 1)}" class="sa-track"/>
+    <path d="${arc(0, Math.max(0.01, p))}" class="sa-val" stroke-dasharray="${(len * p).toFixed(1)} ${len.toFixed(1)}" stroke-dashoffset="${(len * p).toFixed(1)}" data-off="0"/>
+    <circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="5" class="sa-dot"/></svg>`;
+}
+function softTop(t, { v, max, garmin, stats, h, hist }) {
+  const s = t.summary || {};
+  const word = garmin ? (READY[h.readiness_level] || band(v, [[24, "słaba"], [49, "niska"], [74, "umiarkowana"], [100, "wysoka"]]))[0] : (STATUS[s.status] || [])[1] || "";
+  const at = t.sync?.synced ? new Date(t.sync.synced) : new Date();
+  const time = at.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" }), day = at.toLocaleDateString("pl-PL", { day: "numeric", month: "short" });
+  let html = `<button class="sq-card soft-score" ${garmin ? 'data-info="ready"' : "data-hero-info"} aria-label="Gotowość ${v} na ${max}, ${word}. Szczegóły">
+    <div class="sq-head"><div><h2>Gotowość</h2><p>${garmin ? "Garmin" : "ocena trenera"}</p></div>${CAP}</div>
+    <div class="soft-gauge">${softArc(v / max)}<div class="soft-gnum"><b data-count="${v}">${v}</b><small>na ${max}</small></div></div>
+    <div class="soft-foot"><span>${esc(time)}</span><em>${esc(word)}</em><span>${esc(day)}</span></div></button>`;
+  // Sen / HRV / Stres like the "Measurements" card: values over a dotted baseline, one dash per value
+  const cells = [];
+  if (h.sleep_score != null) cells.push(["Sen", h.sleep_score, "%", h.sleep_score / 100]);
+  const hv = metricState("hrv", h, hist);
+  if (hv) cells.push(["HRV", hv.v, "ms", hv.lo ? Math.max(0, Math.min(1, (hv.v - (hv.lo - 10)) / ((hv.hi + 10) - (hv.lo - 10)))) : .5]);
+  if (h.stress_avg != null) cells.push(["Stres", h.stress_avg, "", 1 - h.stress_avg / 100]);
+  if (cells.length) html += `<section class="sq-card soft-meas" aria-label="Pomiary z nocy">
+    <div class="sq-head"><div><h2>Pomiary</h2><p>ostatnia noc</p></div></div>
+    <div class="soft-cells">${cells.map(([k, val, u, q]) => `<div class="soft-cell"><b data-count="${val}">${val}</b><small>${u}</small><span>${k}</span>
+      <i class="soft-dash" style="--q:${q.toFixed(2)}"></i></div>`).join("")}</div></section>`;
+  const r = recoveryLeft(h), cards = [];
+  if (h.body_battery != null) {
+    const hi = h.body_battery_high || h.body_battery;
+    cards.push(`<button class="sq-card soft-pastel" data-info="battery" aria-label="Body Battery ${h.body_battery}, rano ${hi}. Szczegóły">
+      <span class="soft-tag">Body Battery</span>
+      <div class="soft-wheel"><span class="w-far">${Math.min(100, hi + 10)}</span><span class="w-near">${hi}</span><b data-count="${h.body_battery}">${h.body_battery}</b>
+        <span class="w-near">${Math.max(0, h.body_battery - 10)}</span><span class="w-far">${Math.max(0, h.body_battery - 20)}</span></div>
+      <i class="soft-ticks l"></i><i class="soft-ticks r"></i></button>`);
+  }
+  if (r) {
+    const hrs = Math.ceil(r.left / 60), done = new Date(Date.now() + r.left * 60000);
+    const when = r.left ? done.toLocaleString("pl-PL", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "";
+    cards.push(`<button class="sq-card soft-rec" data-recovery-info aria-label="Czas regeneracji ${hrs} godzin${when ? `, do ${when}` : ""}. Szczegóły">
+      <span class="soft-tag dark">Regeneracja</span>
+      <div class="soft-rnum"><b data-count="${r.left ? hrs : 0}">${r.left ? hrs : 0}</b><small>godz.</small></div>
+      <p class="sq-when">${r.left ? `pełna regeneracja<br><b>${esc(when)}</b>` : "<b>zregenerowany</b>"}</p></button>`);
+  }
+  if (cards.length) html += `<div class="sq-pair">${cards.join("")}</div>`;
+  if (feature("plan_v2")) html += `<button class="sq-card sq-week" data-go-plan aria-label="Ten tydzień: przejdź do planu" hidden>
+      <div class="sq-head"><div><h2>Ten tydzień</h2><p>obciążenie treningowe</p></div>${CAP}</div><div class="sq-week-body"></div></button>`;
+  return html;
+}
 // The week as one segment per planned ride: lit = ridden (extra rides beyond the plan get their own outlined segment).
 function weekSegs(w) {
   const n = Math.max(w.planned_rides || 0, w.rides || 0);
   if (!n) return "";
+  if (uiSoft()) return `<div class="soft-cells soft-rides" style="--n:${n}" aria-label="${w.rides} z ${w.planned_rides} zaplanowanych jazd">${Array.from({ length: n }, (_, i) =>
+    `<div class="soft-cell${i < w.rides ? " done" : ""}${i === w.rides ? " next" : ""}"><i class="soft-dash" style="--q:${i < w.rides ? .6 : .3}"></i></div>`).join("")}</div>`;
   return `<div class="sq-rides" style="--n:${n}" aria-label="${w.rides} z ${w.planned_rides} zaplanowanych jazd">${Array.from({ length: n }, (_, i) =>
     `<i class="${i < w.rides ? "on" : ""}${i >= (w.planned_rides || 0) ? " extra" : ""}" style="--d:${i * 90}ms"></i>`).join("")}</div>`;
 }
@@ -1121,7 +1179,8 @@ const GLOW_ST = { "#8A4FD8": "#B4A2FF", "#1F9D6B": "#7EE2B8", "#C9A400": "#F5C07
 const tstatusRaw = (phrase) => TSTATUS[Object.keys(TSTATUS).find((k) => String(phrase || "").toUpperCase().startsWith(k))] || [String(phrase || "").replace(/_\d+$/, "").replace(/_/g, " ").toLowerCase(), "#8A97A5", ""];
 const LIME_ST = { "#8A4FD8": "#D4F7FF", "#1F9D6B": "#66E3FF", "#C9A400": "#F2D16B", "#2E8FD8": "#66E3FF", "#E8772E": "#F2D16B", "#D6453D": "#FF7A66", "#8A97A5": "#868A90" };
 const SQ_ST = { "#8A4FD8": "#F2E6DF", "#1F9D6B": "#F0904F", "#C9A400": "#F2E6DF", "#2E8FD8": "#F0904F", "#E8772E": "#F2E6DF", "#D6453D": "#FF3D5E", "#8A97A5": "#7E837F" };
-const tstatus = (phrase) => { const r = tstatusRaw(phrase); return uiSq() ? [r[0], SQ_ST[r[1]] || r[1], r[2]] : uiLime() ? [r[0], LIME_ST[r[1]] || r[1], r[2]] : uiGlow() ? [r[0], GLOW_ST[r[1]] || r[1], r[2]] : r; };
+const SOFT_ST = { "#8A4FD8": "#0F1B2D", "#1F9D6B": "#6F8E72", "#C9A400": "#B98AAA", "#2E8FD8": "#6F8E72", "#E8772E": "#B98AAA", "#D6453D": "#D26A64", "#8A97A5": "#8C929B" };
+const tstatus = (phrase) => { const r = tstatusRaw(phrase); return uiSoft() ? [r[0], SOFT_ST[r[1]] || r[1], r[2]] : uiSq() ? [r[0], SQ_ST[r[1]] || r[1], r[2]] : uiLime() ? [r[0], LIME_ST[r[1]] || r[1], r[2]] : uiGlow() ? [r[0], GLOW_ST[r[1]] || r[1], r[2]] : r; };
 
 const FOCUS = [["load_low", "Niski aerobowy", "baza, strefa 1–2", "#33B5E5"], ["load_high", "Wysoki aerobowy", "tempo i próg, strefa 3–4", "#F08C2A"],
   ["load_anaer", "Beztlenowy", "VO2max i sprinty, strefa 5+", "#8A4FD8"]];
