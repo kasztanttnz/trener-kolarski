@@ -1127,6 +1127,15 @@ function reportFacts(metrics, h) {
 }
 
 // --- training load and training status, explained the way Garmin shows them ---
+// Opening a popup focuses its first button (the ×) and the browser draws a focus ring around it, as if pointing at it.
+// Focus the popup itself instead: Escape still closes it, Tab still reaches the × (with its ring, for keyboard users).
+{ const open = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal = function () {
+    open.call(this);
+    if (document.activeElement?.closest?.(".sheet-close") || document.activeElement === this.querySelector("button")) {
+      this.setAttribute("tabindex", "-1"); this.focus({ preventScroll: true });
+    }
+  }; }
 function openSheet(html) { $("#info-body").innerHTML = html; $("#info-sheet").showModal(); }
 // Red-cards look: everything before the first subheading stays put, the rest scrolls under it.
 new MutationObserver(() => {
