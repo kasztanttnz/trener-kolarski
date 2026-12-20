@@ -1787,21 +1787,13 @@ details.plan-day[open]:has(.zoom-chart) > summary .wviz { display: none; }
 
 /* ============ Soft look on a computer: a real desktop layout, not a stretched phone ============ */
 @media (min-width: 1024px) {
-  .sq.soft #app { display: grid; grid-template-columns: 236px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; height: 100dvh; }
-  .sq.soft #app > .topbar { grid-column: 2; grid-row: 1; padding: 34px 56px 70px; }
-  .sq.soft #app > .tab { grid-column: 2; grid-row: 2; }
-  .sq.soft #app > footer#composer { grid-column: 2; grid-row: 3; padding: 10px 56px 24px; background: #F6F6F4; }
+  /* one column like on the phone; the menu stays a floating bar, centred at the bottom */
+  .sq.soft #app { display: flex; flex-direction: column; height: 100dvh; }
+  .sq.soft #app > .topbar { padding: 34px 56px 70px; }
+  .sq.soft #app > footer#composer { padding: 10px 56px 14px; background: #F6F6F4; }
   .sq.soft .topbar h1 { font-size: 40px; }
   .sq.soft .icon-btn { right: 56px; top: 34px; }
-
-  /* navigation: a tall white rail on the left with labels */
-  .sq.soft #app > .tabbar { grid-column: 1; grid-row: 1 / -1; flex-direction: column; justify-content: flex-start; align-items: stretch;
-    width: auto; max-width: none; margin: 20px 0 20px 20px; padding: 26px 14px; gap: 6px; border-radius: 34px; }
-  .sq.soft #app > .tabbar::before { content: "Trener"; font: 500 22px "Outfit", sans-serif; color: var(--ink); padding: 0 16px 22px; }
-  .sq.soft .tabbar button { width: 100%; height: 52px; min-height: 52px; border-radius: 26px; flex-direction: row; justify-content: flex-start; gap: 14px; padding: 0 18px; font-size: 15px; }
-  .sq.soft .tabbar button span { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-weight: 400; }
-  .sq.soft .tabbar button.active { width: 100%; }
-  .sq.soft .tabbar .dot { left: 34px; right: auto; }
+  .sq.soft #app > .tabbar { margin: 0 auto 20px; }
 
   /* the content sheet */
   .sq.soft .tab { margin-top: -40px; padding: 44px 56px 56px; border-radius: 40px 40px 0 0; }
@@ -1858,3 +1850,16 @@ details.plan-day[open]:has(.zoom-chart) > summary .wviz { display: none; }
   .sq.soft #today > .group:has(.tips) { grid-row: span 2; }
   .sq.soft #today .ride-chart svg, .sq.soft #today .wviz svg { max-height: 260px; }
 }
+/* week cells by day: missed days marked, today outlined, the weekday under each (soft) */
+.soft-day { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 11px; color: var(--muted); }
+.soft-rides .soft-cell.s-done .soft-dash, .soft-rides .soft-cell.s-extra .soft-dash { opacity: 1; }
+.soft-rides .soft-cell.s-missed .soft-dash { opacity: 1; background: var(--bad); height: 2px; }
+.soft-rides .soft-cell.s-missed .soft-day { color: var(--bad); }
+.soft-rides .soft-cell.s-ahead .soft-dash { opacity: .18; }
+.soft-rides .soft-cell.s-today { background: linear-gradient(180deg, transparent, #E7E8E9 45%, #E7E8E9 60%, transparent); }
+.soft-rides .soft-cell.s-today .soft-dash { opacity: .35; }
+.soft-rides .soft-cell.s-today .soft-day { color: var(--ink); font-weight: 500; }
+.soft-rides .soft-cell.s-extra .soft-day::after { content: " +"; }
+.soft-rides .soft-cell.next { background: none; }
+.sq-rides i.r-missed { box-shadow: inset 0 0 0 1px rgba(255, 61, 94, .7); background: repeating-linear-gradient(-45deg, transparent 0 4px, rgba(255, 61, 94, .25) 4px 6px); }
+.sq-rides i.r-today { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .5); }

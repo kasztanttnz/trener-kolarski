@@ -173,7 +173,7 @@ def recent_history(days: int = 10) -> list[dict[str, Any]]:
     return [{"date": d, **hist.get(d, {})} for d in (str(today - timedelta(days=i)) for i in range(days - 1, -1, -1))]
 
 
-def _garmin_activities(limit: int = 5) -> list[dict[str, Any]]:
+def _garmin_activities(limit: int = 14) -> list[dict[str, Any]]:
     out = []
     for a in garmin.latest_activities(limit):
         out.append({k: v for k, v in {
@@ -187,7 +187,7 @@ def _garmin_activities(limit: int = 5) -> list[dict[str, Any]]:
     return out
 
 
-def _strava_activities(limit: int = 5) -> list[dict[str, Any]]:
+def _strava_activities(limit: int = 14) -> list[dict[str, Any]]:
     out = []
     for a in strava.latest_activities(limit):
         out.append({k: v for k, v in {

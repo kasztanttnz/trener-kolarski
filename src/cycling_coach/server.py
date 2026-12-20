@@ -322,15 +322,24 @@ def week_score() -> dict[str, Any]:
     acts = snap.get("garmin_activities") or snap.get("strava_activities") or snap.get("wahoo_activities") or []
     rides = [a for a in acts if start.isoformat() <= str(a.get("start") or "")[:10] <= end.isoformat()
              and any(k in str(a.get("type") or "").lower() for k in ("cycl", "ride", "bik"))]
-    planned_tss, planned_days = 0, 0
+    planned_tss, planned_days, days = 0, 0, []
+    ride_days = {str(a.get("start") or "")[:10] for a in rides}
     for p in db.get_plans(start.isoformat(), end.isoformat()):
         tss = int((json.loads(p["details"]) if p.get("details") else {}).get("planned_tss") or 0)
         planned_tss += tss
         planned_days += tss > 0
+        if tss > 0:  # each planned ride in date order: ridden, missed, today or still ahead
+            d = p["date"]
+            days.append({"date": d, "title": p["title"],
+                         "state": "done" if d in ride_days else "missed" if d < today.isoformat() else "today" if d == today.isoformat() else "ahead"})
+    planned = {d["date"] for d in days}
+    for d in sorted(ride_days - planned):  # rides on days without a planned ride
+        days.append({"date": d, "title": "", "state": "extra"})
+    days.sort(key=lambda d: d["date"])
     return {"start": start.isoformat(), "end": end.isoformat(),
             "tss": round(sum(a.get("tss") or 0 for a in rides)), "rides": len(rides),
             "min": round(sum(a.get("min") or 0 for a in rides)),
-            "planned_tss": planned_tss, "planned_rides": planned_days}
+            "planned_tss": planned_tss, "planned_rides": planned_days, "days": days}
 
 
 @app.get("/api/today", dependencies=[Depends(require_token)])

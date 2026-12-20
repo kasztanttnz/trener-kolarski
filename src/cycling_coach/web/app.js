@@ -599,12 +599,16 @@ function softTop(t, { v, max, garmin, stats, h, hist }) {
 }
 // The week as one segment per planned ride: lit = ridden (extra rides beyond the plan get their own outlined segment).
 function weekSegs(w) {
-  const n = Math.max(w.planned_rides || 0, w.rides || 0);
-  if (!n) return "";
-  if (uiSoft()) return `<div class="soft-cells soft-rides" style="--n:${n}" aria-label="${w.rides} z ${w.planned_rides} zaplanowanych jazd">${Array.from({ length: n }, (_, i) =>
-    `<div class="soft-cell${i < w.rides ? " done" : ""}${i === w.rides ? " next" : ""}"><i class="soft-dash" style="--q:${i < w.rides ? .6 : .3}"></i></div>`).join("")}</div>`;
-  return `<div class="sq-rides" style="--n:${n}" aria-label="${w.rides} z ${w.planned_rides} zaplanowanych jazd">${Array.from({ length: n }, (_, i) =>
-    `<i class="${i < w.rides ? "on" : ""}${i >= (w.planned_rides || 0) ? " extra" : ""}" style="--d:${i * 90}ms"></i>`).join("")}</div>`;
+  // One cell per planned ride, in date order: ridden, missed (a past day without a ride), today, still ahead;
+  // a ride on a day without a plan gets its own "extra" cell.
+  const days = w.days || [];
+  if (!days.length) return "";
+  const word = { done: "zrobione", missed: "nie zrobione", today: "dziś", ahead: "jeszcze przed Tobą", extra: "jazda poza planem" };
+  const label = (d) => `${dayShort(d.date)} ${new Date(d.date + "T12:00:00").getDate()}: ${d.title ? `${d.title}, ` : ""}${word[d.state]}`;
+  if (uiSoft()) return `<div class="soft-cells soft-rides" style="--n:${days.length}" role="list" aria-label="${w.rides} z ${w.planned_rides} zaplanowanych jazd">${days.map((d) =>
+    `<div class="soft-cell s-${d.state}" role="listitem" aria-label="${esc(label(d))}" data-tip="${esc(label(d))}"><i class="soft-dash" style="--q:${d.state === "done" || d.state === "extra" ? .6 : .3}"></i><span class="soft-day">${dayShort(d.date)}</span></div>`).join("")}</div>`;
+  return `<div class="sq-rides" style="--n:${days.length}" role="list" aria-label="${w.rides} z ${w.planned_rides} zaplanowanych jazd">${days.map((d, i) =>
+    `<i class="r-${d.state}${d.state === "done" || d.state === "extra" ? " on" : ""}${d.state === "extra" ? " extra" : ""}" role="listitem" aria-label="${esc(label(d))}" data-tip="${esc(label(d))}" style="--d:${i * 90}ms"></i>`).join("")}</div>`;
 }
 async function fillVo2(box) {
   const tile = box.querySelector(".vo2-tile");
