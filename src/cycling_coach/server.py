@@ -330,11 +330,11 @@ def week_score() -> dict[str, Any]:
         planned_days += tss > 0
         if tss > 0:  # each planned ride in date order: ridden, missed, today or still ahead
             d = p["date"]
-            days.append({"date": d, "title": p["title"],
+            days.append({"date": d, "title": p["title"], "tss": tss,
                          "state": "done" if d in ride_days else "missed" if d < today.isoformat() else "today" if d == today.isoformat() else "ahead"})
     planned = {d["date"] for d in days}
     for d in sorted(ride_days - planned):  # rides on days without a planned ride
-        days.append({"date": d, "title": "", "state": "extra"})
+        days.append({"date": d, "title": "", "tss": 0, "state": "extra"})
     days.sort(key=lambda d: d["date"])
     return {"start": start.isoformat(), "end": end.isoformat(),
             "tss": round(sum(a.get("tss") or 0 for a in rides)), "rides": len(rides),

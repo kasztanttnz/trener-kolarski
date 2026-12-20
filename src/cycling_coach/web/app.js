@@ -15,7 +15,8 @@ let FEATURES = {};
 try { FEATURES = JSON.parse(storageGet("features") || "{}"); } catch { FEATURES = {}; }
 const feature = (k) => !!FEATURES[k];
 // The dark looks share one structure: "glow" (glass, colour) and "lime" (black, one lime accent) on top of it.
-const uiSoft = () => feature("soft_ui");
+const uiSp = () => feature("sp_ui");
+const uiSoft = () => feature("soft_ui") || uiSp();
 const uiSq = () => feature("sq_ui") || uiSoft();
 const uiLime = () => feature("lime_ui") && !uiSq();
 const uiGlow = () => feature("glow_ui") || feature("lime_ui") || uiSq();
@@ -37,10 +38,11 @@ function applyTheme() {
   root.classList.toggle("center-popups", feature("center_popups"));
   root.classList.toggle("glow", uiGlow() && !uiSoft());
   root.classList.toggle("soft", uiSoft());
+  root.classList.toggle("sp", uiSp());
   root.classList.toggle("lime", uiLime());
   root.classList.toggle("sq", uiSq());
   const dark = (uiGlow() && !uiSoft()) || root.dataset.theme === "dark" || (root.dataset.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", uiSoft() ? "#7E9A80" : uiSq() ? "#070606" : uiLime() ? "#0D0E10" : uiGlow() ? "#0A0C1B" : dark ? "#0E151C" : "#F5F7F9");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", uiSp() ? "#E6E6E4" : uiSoft() ? "#7E9A80" : uiSq() ? "#070606" : uiLime() ? "#0D0E10" : uiGlow() ? "#0A0C1B" : dark ? "#0E151C" : "#F5F7F9");
   document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", dark ? "dark" : "light");
   document.querySelectorAll("[data-theme-pick]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.themePick === themePref())));
   const st = document.getElementById("st-theme");
@@ -516,6 +518,7 @@ function sqTop(t) {
   if (hv) stats.push(stat(hv.v, "ms", "HRV", SQ_TONE[hv.tone]));
   if (h.stress_avg != null) stats.push(stat(h.stress_avg, "", "Stres", h.stress_avg <= 25 ? "good" : h.stress_avg <= 50 ? "mid" : "bad"));
   const R = 58, len = 2 * Math.PI * R, p = Math.max(0.01, Math.min(1, v / max));
+  if (uiSp()) return spTop(t);
   if (uiSoft()) return softTop(t, { v, max, garmin, stats, h, hist });
   let html = `<button class="sq-card sq-hero" ${garmin ? 'data-info="ready"' : "data-hero-info"} aria-label="Gotowość ${v} na ${max}. Szczegóły">
     <div class="sq-head"><div><h2>Gotowość</h2><p>${garmin ? "Garmin" : "ocena trenera"}</p></div>${CAP}</div>
@@ -546,6 +549,168 @@ function sqTop(t) {
       <div class="sq-head"><div><h2>Ten tydzień</h2><p>obciążenie treningowe</p></div>${CAP}</div><div class="sq-week-body"></div></button>`;
   return html;
 }
+// --- dotted look (sp_ui) ---------------------------------------------------------------------------------------------
+// Numbers drawn as dots: one single-stroke path per digit, stroked with round dots (dash 0, gap 5 px).
+const DOT_DIGIT = {
+  "0": "M15,2 C25,2 28,12 28,24 C28,36 25,46 15,46 C5,46 2,36 2,24 C2,12 5,2 15,2 Z",
+  "1": "M6,10 L16,2 L16,46",
+  "2": "M3,12 C3,5 9,2 15,2 C22,2 27,6 27,13 C27,22 18,29 3,46 L28,46",
+  "3": "M4,6 C7,3 11,2 15,2 C22,2 26,6 26,12 C26,19 21,23 13,23 C22,23 28,27 28,34 C28,42 22,46 15,46 C10,46 5,44 2,40",
+  "4": "M21,46 L21,2 L2,32 L29,32",
+  "5": "M26,2 L7,2 L4,21 C7,19 11,18 15,18 C23,18 28,24 28,31 C28,40 22,46 14,46 C9,46 5,44 2,41",
+  "6": "M25,5 C22,3 19,2 16,2 C7,2 3,12 3,26 C3,39 8,46 16,46 C23,46 28,41 28,33 C28,25 23,20 16,20 C9,20 4,25 3,30",
+  "7": "M2,2 L28,2 L11,46",
+  "8": "M15,23 C8,23 4,19 4,12.5 C4,6 9,2 15,2 C21,2 26,6 26,12.5 C26,19 22,23 15,23 C7,23 2,28 2,34.5 C2,41 8,46 15,46 C22,46 28,41 28,34.5 C28,28 23,23 15,23 Z",
+  "9": "M27,18 C26,23 21,28 14,28 C7,28 2,23 2,15 C2,7 8,2 15,2 C23,2 27,9 27,22 C27,36 23,46 14,46 C11,46 8,45 5,43",
+  ",": "M7,40 L4,50", "-": "M4,26 L20,26", ":": "M8,16 L8,17 M8,34 L8,35",
+};
+const DOT_ADV = { "1": 24, ",": 13, "-": 26, ":": 14, " ": 12 };
+function dotNum(v, cls = "") {
+  const s = num(v);
+  let x = 0;
+  const paths = [];
+  for (const ch of s) { if (DOT_DIGIT[ch]) paths.push(`<path d="${DOT_DIGIT[ch]}" transform="translate(${x} 0)"/>`); x += DOT_ADV[ch] ?? 34; }
+  return `<svg class="dn ${cls}" viewBox="-3 -3 ${x + 2} 56" aria-hidden="true">${paths.join("")}</svg><span class="sr-only">${esc(s)}</span>`;
+}
+// fine grain laid over the gradient cards
+const GRAIN = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`;
+const SP_ICON = {
+  heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+  moon: '<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/>',
+  pulse: '<path d="M3 12h4l2-5 4 10 2-5h6"/>',
+  battery: '<rect x="3" y="7" width="16" height="10" rx="3"/><path d="M21 10.5v3"/>',
+  gauge: '<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l4-5"/>',
+  wave: '<path d="M3 15c3 0 3-6 6-6s3 6 6 6 3-6 6-6"/>',
+  flame: '<path d="M12 21c-4 0-6-3-6-6 0-4 4-6 4-11 3 2 8 6 8 11 0 3-2 6-6 6z"/>',
+  bolt: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
+  spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/>',
+  trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+  down: '<path d="M3 7l6 6 4-4 8 8"/><path d="M15 17h6v-6"/>',
+};
+const spIcon = (k) => `<svg class="sp-ico" viewBox="0 0 24 24" aria-hidden="true">${SP_ICON[k] || ""}</svg>`;
+// small graphics for the metric cards
+function spRuler(p, n = 24) {
+  const k = Math.round(Math.max(0, Math.min(1, p)) * (n - 1));
+  return `<svg class="sp-ruler" viewBox="0 0 ${n * 8} 40" aria-hidden="true">${Array.from({ length: n }, (_, i) =>
+    `<line x1="${i * 8 + 4}" x2="${i * 8 + 4}" y1="${i === k ? 4 : 14 + (i % 2) * 6}" y2="38" class="${i === k ? "on" : ""}"/>`).join("")}</svg>`;
+}
+function spWave(p) {
+  const x = 10 + Math.max(0, Math.min(1, p)) * 180, y = 22 + 12 * Math.sin((x - 10) / 180 * Math.PI * 2);
+  return `<svg class="sp-wave" viewBox="0 0 200 44" aria-hidden="true"><path d="M0,22 C30,-2 60,46 100,22 C140,-2 170,46 200,22" class="w1"/>
+    <path d="M0,24 C35,6 65,42 100,24 C135,6 165,42 200,24" class="w2"/><path d="M${x.toFixed(1)},${(y - 3).toFixed(1)} l-5,-8 h10 z" class="mk"/></svg>`;
+}
+function spDots(vals, max = 100, rows = 6) {
+  // a dot-matrix column per value: more dots for a higher value
+  return `<svg class="sp-dots" viewBox="0 0 ${vals.length * 12} ${rows * 9}" aria-hidden="true">${vals.map((v, i) => {
+    const n = v == null ? 0 : Math.max(1, Math.round(v / max * rows));
+    return Array.from({ length: rows }, (_, r) => `<circle cx="${i * 12 + 6}" cy="${rows * 9 - 5 - r * 9}" r="2" class="${r < n ? "on" : ""}"/>`).join("");
+  }).join("")}</svg>`;
+}
+function spTimeline(hist) {
+  // the last 14 days: a column of dots per day (sleep, HRV, readiness), coloured by how good they were
+  const days = hist.slice(-14), q = (v, good, ok) => v == null ? "" : v >= good ? "g" : v >= ok ? "o" : "b";
+  const cols = days.map((r, i) => {
+    const marks = [q(r.sleep_score, 80, 60), r.hrv_ms && r.hrv_low ? (r.hrv_ms >= r.hrv_low ? "g" : "b") : "", q(r.readiness_score, 70, 40)];
+    const d = new Date(r.date + "T12:00:00"), label = i === 0 || d.getDate() === 1 || d.getDay() === 1 ? d.toLocaleDateString("pl-PL", { day: "numeric", month: "short" }) : "";
+    return `<div class="tl-col">${marks.map((m) => `<i class="${m ? `tl-${m}` : ""}"></i>`).join("")}${label ? `<span>${esc(label)}</span>` : ""}${d.getDay() === 1 ? `<b class="tl-wk"></b>` : ""}</div>`;
+  }).join("");
+  const hv = days.filter((r) => r.hrv_ms).map((r) => r.hrv_ms), last = hv.slice(-3), prev = hv.slice(-7, -3);
+  const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  const diff = last.length && prev.length ? avg(last) - avg(prev) : 0;
+  const [word, icon] = diff > 1.5 ? ["Forma rośnie", "trend"] : diff < -1.5 ? ["Forma spada", "down"] : ["Forma stabilna", "pulse"];
+  return `<div class="sp-line" aria-label="Ostatnie 14 dni: sen, HRV i gotowość">
+    <div class="tl-cols">${cols}</div>
+    <div class="tl-pill">${spIcon(icon)}<div><b>${word}</b><small>HRV ${diff >= 0 ? "+" : "−"}${num(Math.abs(Math.round(diff * 10) / 10))} ms, ostatnie 3 dni</small></div></div></div>`;
+}
+function spTop(t) {
+  const s = t.summary || {}, h = t.sync?.health || {}, hist = t.history || [];
+  const garmin = h.readiness_score != null, rv = garmin ? h.readiness_score : (s.readiness_score || 0), rmax = garmin ? 100 : 10;
+  const word = garmin ? (READY[h.readiness_level] || band(rv, [[24, "słaba"], [49, "niska"], [74, "umiarkowana"], [100, "wysoka"]]))[0] : (STATUS[s.status] || [])[1] || "";
+  const hv = metricState("hrv", h, hist), rh = metricState("rhr", h, hist);
+  let html = "";
+  // a list of every value with its state (shown as a sidebar on a computer)
+  const rows = [
+    ["gauge", "Gotowość", `${rv}/${rmax}`, garmin ? 'data-info="ready"' : "data-hero-info"],
+    h.sleep_score != null && ["moon", "Sen", `${h.sleep_score}/100`, 'data-info="sleep"'],
+    hv && ["pulse", "HRV w nocy", hv.word, 'data-metric="hrv"'],
+    rh && ["heart", "Tętno spoczynkowe", `${rh.v} bpm`, 'data-metric="rhr"'],
+    h.body_battery != null && ["battery", "Body Battery", `${h.body_battery}/100`, 'data-info="battery"'],
+    h.stress_avg != null && ["wave", "Stres", `${h.stress_avg}`, 'data-info="stress"'],
+    h.vo2max && ["flame", "VO2max", num(h.vo2max), "data-vo2-info"],
+    h.training_status && ["bolt", "Status treningowy", tstatus(h.training_status)[0], "data-status-info"],
+  ].filter(Boolean);
+  const tip = (s.tips || []).find((x) => !/^\s*jutro\b/i.test(x));
+  html += `<aside class="sp-side"><div class="sp-side-tabs"><b>Dane</b><button type="button" class="linkish" data-go-plan>Plan</button></div>
+    <div class="sp-all">${spIcon("spark")}<span>Wszystkie dane</span></div>
+    ${rows.map(([ic, k, v, attr]) => `<button type="button" class="sp-row" ${attr}>${spIcon(ic)}<span>${k}</span><em>${esc(String(v))}</em></button>`).join("")}
+    ${tip ? `<div class="sp-tip"><span class="sp-lime">Wskazówka</span><p>${esc(tip)}</p></div>` : ""}</aside>`;
+  // the four numbers on top, with small tags
+  const stat = (v, tag, lime = false) => `<div class="sp-stat"><span class="sp-num">${dotNum(v)}</span><span class="${lime ? "sp-lime" : "sp-tag"}">${tag}</span></div>`;
+  html += `<div class="sp-main"><div class="sp-stats">${stat(rv, "Gotowość", true)}${h.sleep_score != null ? stat(h.sleep_score, "Sen") : ""}${hv ? stat(hv.v, "HRV") : ""}${h.stress_avg != null ? stat(h.stress_avg, "Stres") : ""}</div>`;
+  if (hist.length >= 3) html += spTimeline(hist);
+  // the big cards: readiness (green), Body Battery (orange), recovery (pending), today's ride (pink)
+  const r = recoveryLeft(h), cards = [];
+  const rhist = hist.slice(-12).map((x) => x.readiness_score);
+  cards.push(`<button class="sp-card sp-green" ${garmin ? 'data-info="ready"' : "data-hero-info"} aria-label="Gotowość ${rv} na ${rmax}, ${word}. Szczegóły">
+    <span class="sp-ctitle">Gotowość${garmin ? " Garmin" : ""}</span><span class="sp-big">${dotNum(rv)}</span><span class="sp-sub">${esc(word)}</span>
+    ${garmin && rhist.length > 2 ? spDots(rhist) : ""}</button>`);
+  if (h.body_battery != null) {
+    const hi = h.body_battery_high || h.body_battery;
+    cards.push(`<button class="sp-card sp-orange" data-info="battery" aria-label="Body Battery ${h.body_battery}, rano ${hi}. Szczegóły">
+      <span class="sp-ctitle">Body Battery</span><span class="sp-big">${dotNum(h.body_battery)}</span><span class="sp-sub">rano ${hi}, zużyte ${hi - h.body_battery}</span>
+      ${spRuler(h.body_battery / 100, 30)}</button>`);
+  }
+  if (r) {
+    const hrs = Math.ceil(r.left / 60), done = new Date(Date.now() + r.left * 60000), p = r.total ? 1 - r.left / r.total : 1;
+    const when = r.left ? done.toLocaleString("pl-PL", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "";
+    cards.push(`<button class="sp-card sp-pend" data-recovery-info aria-label="Czas regeneracji ${hrs} godzin. Szczegóły">
+      <span class="sp-ptitle">${r.left ? "Regeneracja trwa" : "Organizm zregenerowany"}</span>
+      <span class="sp-pnum"><b>${r.left ? hrs : 0}</b><small>godz.</small></span>
+      <span class="sp-track" style="--p:${p.toFixed(2)}"><i class="sp-start"></i><i class="sp-node"></i></span>
+      <span class="sp-pnote">${r.left ? `Pełna regeneracja: ${esc(when)}.` : "Możesz trenować mocniej."}</span></button>`);
+  }
+  const doneRide = t.done, plan = t.plan;
+  cards.push(`<button class="sp-card sp-pink" ${doneRide ? 'id="sp-ride"' : plan ? 'id="sp-plan"' : 'data-go-plan'} aria-label="${doneRide ? "Trening zrobiony" : plan ? `Trening na dziś: ${esc(plan.title)}` : "Plan"}. Szczegóły">
+    <span class="sp-ctitle">${doneRide ? "Trening zrobiony" : plan ? "Trening na dziś" : "Dziś wolne"}</span><span class="sp-plus" aria-hidden="true">+</span>
+    <span class="sp-target" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="sp-sub">${esc(doneRide ? `${cleanTitle(doneRide.name || "")} · ${doneRide.min || "?"} min` : plan ? cleanTitle(plan.title) : "odpoczynek")}</span>
+    <span class="sp-rings" aria-hidden="true">((((〇))))</span></button>`);
+  html += `<div class="sp-cards">${cards.join("")}</div>`;
+  // metric cards ("Biomarkers")
+  const mc = [];
+  if (hv) mc.push(`<button class="sp-m" data-metric="hrv"><span class="sp-mh">${spIcon("pulse")}<small>Regeneracja</small></span><span class="sp-mv">${dotNum(hv.v)}<small>ms</small></span><span class="sp-ml">HRV w nocy, ${esc(hv.word)}</span>
+    ${spRuler(hv.lo ? (hv.v - (hv.lo - 10)) / ((hv.hi + 10) - (hv.lo - 10)) : .5)}</button>`);
+  if (rh) mc.push(`<button class="sp-m" data-metric="rhr"><span class="sp-mh">${spIcon("heart")}<small>Serce</small></span><span class="sp-mv">${dotNum(rh.v)}<small>bpm</small></span><span class="sp-ml">Tętno spoczynkowe</span>
+    ${spWave(rh.lo != null ? (rh.v - (rh.lo - 6)) / 16 : .5)}</button>`);
+  const nights = hist.slice(-10).map((x) => x.sleep_score);
+  if (h.sleep_h) mc.push(`<button class="sp-m" data-info="sleep"><span class="sp-mh">${spIcon("moon")}<small>Sen</small></span><span class="sp-mv">${dotNum(num(h.sleep_h))}<small>h</small></span><span class="sp-ml">wynik ${h.sleep_score ?? "–"}</span>
+    ${spDots(nights)}</button>`);
+  if (h.vo2max) mc.push(`<button class="sp-m vo2-tile" data-vo2-info><span class="sp-mh">${spIcon("flame")}<small>Wydolność</small></span><span class="sp-mv">${dotNum(num(h.vo2max))}<small>ml/kg</small></span><span class="sp-ml">VO2max</span></button>`);
+  if (h.training_status) { const [w, c] = tstatus(h.training_status);
+    mc.push(`<button class="sp-m" data-status-info><span class="sp-mh">${spIcon("bolt")}<small>Obciążenie</small></span><span class="sp-mv sp-word" style="color:${c}">${esc(w)}</span><span class="sp-ml">${h.acute_load ? `obciążenie ${h.acute_load}` : "status treningowy"}</span>
+      ${h.acwr ? spRuler(Math.min(1, h.acwr / 2)) : ""}</button>`); }
+  if (mc.length) html += `<section class="sp-sec"><div class="sp-sech"><div><h2>Pomiary</h2><p>Co dzieje się w Twoim organizmie.</p></div></div><div class="sp-mgrid">${mc.join("")}</div></section>`;
+  // the week as product-style cards
+  if (feature("plan_v2")) html += `<section class="sp-sec sp-weeksec" hidden><div class="sp-sech"><div><h2>Ten tydzień</h2><p class="sp-weeksub"></p></div><button type="button" class="sp-see" data-go-plan>Plan</button></div><div class="sp-week"></div></section>`;
+  html += `</div>`;
+  return html;
+}
+async function fillSpWeek(box) {
+  const sec = box.querySelector(".sp-weeksec");
+  if (!sec) return;
+  let w;
+  try { w = await api("/api/week"); } catch { return; }
+  const tag = { done: ["sp-lime", "Zrobione"], missed: ["sp-tag pink", "Pominięte"], today: ["sp-tag", "Dziś"], ahead: ["sp-tag", "Wkrótce"], extra: ["sp-lime", "Poza planem"] };
+  sec.querySelector(".sp-weeksub").textContent = `${w.tss} z ${w.planned_tss} TSS · ${w.rides} z ${w.planned_rides} jazd`;
+  sec.querySelector(".sp-week").innerHTML = (w.days || []).map((d) => {
+    const [cls, word] = tag[d.state], dd = new Date(d.date + "T12:00:00");
+    return `<div class="sp-day s-${d.state}"><span class="${cls}">${word}</span><span class="sp-orb" aria-hidden="true"></span>
+      <span class="sp-dname">${esc(dd.toLocaleDateString("pl-PL", { weekday: "long", day: "numeric" }))}</span><span class="sp-dtitle">${esc(cleanTitle(d.title) || "jazda")}</span>
+      <span class="sp-dtss">${d.tss ? `${d.tss}<small> TSS</small>` : "–"}</span></div>`;
+  }).join("");
+  sec.hidden = false;
+}
+
 // --- soft look (soft_ui): light cards; readiness as a thin arc, Body Battery on a pastel card with a scale ---
 function softArc(p) {
   // a 220° arc opening at the bottom; the value runs from the left end
@@ -815,13 +980,15 @@ async function loadToday() {
   }
 
   if (!v2 && s?.tips?.length) html += `<section class="group"><h2>Wskazówki</h2><ul class="tips">${s.tips.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></section>`;
-  if (t.sync?.health) html += `<section class="group"><h2>Sen i trendy</h2>${recoveryHTML(t.sync.health, t.history || [], true)}</section>`;
+  if (t.sync?.health && !uiSp()) html += `<section class="group"><h2>Sen i trendy</h2>${recoveryHTML(t.sync.health, t.history || [], true)}</section>`;
   if (!v2 && t.events?.length) html += `<section class="group"><h2>Najbliższe starty</h2>${eventsHTML(t.events)}</section>`;
   if (t.goals?.length) html += `<section class="group"><h2>Cele</h2>${goalsHTML(t.goals)}</section>`;
   if (s?.updated && !uiSq()) html += `<p class="updated">Raport z ${esc(fmtTime(s.updated))}</p>`;
   box.innerHTML = html;
   loadRideCharts(box);
-  if (uiSq()) { animateIn(box); fillWeek(box); fillVo2(box); }
+  if (uiSq()) { animateIn(box); fillWeek(box); fillVo2(box); if (uiSp()) fillSpWeek(box); }
+  $("#sp-ride")?.addEventListener("click", () => openDoneRide(t.done));
+  $("#sp-plan")?.addEventListener("click", () => openWorkout(t));
   const rings = box.querySelectorAll(".ring .value");
   if (rings.length) requestAnimationFrame(() => requestAnimationFrame(() => rings.forEach((r) => (r.style.strokeDashoffset = r.dataset.offset))));
   const btn = $("#today-report");
@@ -1402,7 +1569,7 @@ function bigGauge({ v, min, max, lo = null, hi = null, unit = "", word = "", ton
       <path d="${arc(min, Math.max(min + (max - min) * 0.01, v))}" class="bg-val" style="stroke:url(#${id})"/>
       <circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="9" class="bg-dot"/>
     </svg>
-    <div class="bg-center"><b>${shown}</b>${unit ? `<small>${unit}</small>` : ""}${word ? `<span class="tone-${tone || "green"}">${word}</span>` : ""}</div>
+    <div class="bg-center"><b>${uiSp() ? dotNum(shown) : shown}</b>${unit ? `<small>${unit}</small>` : ""}${word ? `<span class="tone-${tone || "green"}">${word}</span>` : ""}</div>
     <div class="bg-ends"><span>${min}</span><span>${max}</span></div></div>`;
 }
 const TINT = { ready: "var(--teal)", sleep: "var(--violet)", battery: "var(--gold)", stress: "var(--magenta)", hrv: "var(--teal)", rhr: "var(--rose)" };
@@ -1616,7 +1783,7 @@ function weekHTML(w) {
     const pct = w.planned_tss ? Math.round(w.tss / w.planned_tss * 100) : 0, d = (x) => new Date(x + "T12:00:00").toLocaleDateString("pl-PL", { day: "numeric", month: "short" });
     return `<section class="sq-card sq-week sq-static" aria-label="Ten tydzień">
       <div class="sq-head"><div><h2>Ten tydzień</h2><p>${d(w.start)} – ${d(w.end)}</p></div><span class="sq-pct">${pct}<small>%</small></span></div>
-      <div class="sq-big"><p><b data-count="${w.tss}">${w.tss}</b><small>${w.planned_tss ? `/${w.planned_tss}` : ""} TSS</small></p><em>${w.rides} ${w.planned_rides ? `z ${w.planned_rides} ` : ""}jazd · ${hm(w.min * 60)}</em></div>
+      <div class="sq-big"><p><b ${uiSp() ? "" : `data-count="${w.tss}"`}>${uiSp() ? dotNum(w.tss) : w.tss}</b><small>${w.planned_tss ? `/${w.planned_tss}` : ""} TSS</small></p><em>${w.rides} ${w.planned_rides ? `z ${w.planned_rides} ` : ""}jazd · ${hm(w.min * 60)}</em></div>
       ${weekSegs(w)}</section>`;
   }
   const pct = w.planned_tss ? Math.round(w.tss / w.planned_tss * 100) : 0;
