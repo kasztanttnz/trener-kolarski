@@ -1882,3 +1882,17 @@ details.plan-day[open]:has(.zoom-chart) > summary .wviz { display: none; }
   .sq.soft #tab-chat, .sq.soft #tab-notes { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 60px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 60px), transparent); padding-bottom: 60px; }
 }
 @media (min-width: 1024px) { .sq.soft body { background: #F6F6F4; } }
+/* desktop bottom edge: a progressive blur only (no white), four layers each a bit stronger and starting a bit lower */
+@media (min-width: 1024px) {
+  .sq.soft body::before, .sq.soft body::after, .sq.soft #app::before, .sq.soft #app::after {
+    content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: 170px; z-index: 19; pointer-events: none; background: none;
+  }
+  .sq.soft body::before { -webkit-backdrop-filter: blur(1.5px); backdrop-filter: blur(1.5px);
+    -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 35%); mask-image: linear-gradient(180deg, transparent 0%, #000 35%); }
+  .sq.soft body::after { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+    -webkit-mask-image: linear-gradient(180deg, transparent 20%, #000 55%); mask-image: linear-gradient(180deg, transparent 20%, #000 55%); }
+  .sq.soft #app::before { -webkit-backdrop-filter: blur(9px); backdrop-filter: blur(9px);
+    -webkit-mask-image: linear-gradient(180deg, transparent 40%, #000 75%); mask-image: linear-gradient(180deg, transparent 40%, #000 75%); }
+  .sq.soft #app::after { -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+    -webkit-mask-image: linear-gradient(180deg, transparent 60%, #000 100%); mask-image: linear-gradient(180deg, transparent 60%, #000 100%); }
+}
